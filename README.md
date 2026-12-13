@@ -226,6 +226,30 @@ Security notes:
 - Leave the API key field blank to keep an existing saved key.
 - Use **Clear saved API key** to remove it.
 
+### Use your own AI CLI
+
+Claude Code, Antigravity (`agy`), Codex and other MCP clients can read your build and give advice, using the account you already have with them.
+
+1. Open **Settings → AI Coach → Use your own AI CLI** and copy the command for your CLI.
+2. Run it once in a terminal.
+3. Start the CLI and ask, for example, "What should I upgrade next?" or, after copying an item in game, "Is this item good for me?"
+
+Claude Code also gets the commands `/mcp__poe2-coach__coach` and `/mcp__poe2-coach__check-item`.
+
+| Tool | What the AI can read |
+|---|---|
+| `get_character` | Level, stats, guide, and the most important next steps |
+| `get_guide_progress` | Gear, skills, supports and passives compared with the guide stage |
+| `get_equipped_items` | Full text of your equipped items |
+| `get_guide_stage` | What the guide wants at the current, next or a named stage |
+| `check_item` | An item (by default the last one you copied) against the guide and your equipped item |
+
+The connection is read-only and opens no network port. It reads `session.json` and `last-item.json`, never `ai-settings.json`. What the CLI reads is sent to that CLI's AI provider. The app does not have to be open, except to record newly copied items. Advice is as current as your last character import.
+
+If you move or update the app, remove the old connection first (for example `claude mcp remove poe2-coach --scope user`), then run the new command.
+
+From a source checkout, `node src/mcp-server.js` starts the server directly.
+
 ## Development Notes
 
 When working with this repository, keep these files out of git:
@@ -236,6 +260,7 @@ dist/
 .env
 ai-settings.json
 session.json
+last-item.json
 ```
 
 To run a basic syntax check:

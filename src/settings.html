@@ -610,6 +610,13 @@
         </div>
         <div id="aiStatus" class="ai-status"></div>
         <div id="aiOutput" class="muted-box ai-output hidden" style="margin-top:10px"></div>
+        <div class="section-sep"></div>
+        <div class="pane-header">
+          <h2>Use your own AI CLI</h2>
+          <p>Let Claude Code, Antigravity or Codex read your build, gear and guide. No API key needed here. Run one command in a terminal, start that CLI, and ask "What should I upgrade next?" or "Is the item I just copied good?"</p>
+        </div>
+        <div id="connectCommands"></div>
+        <p class="subtitle small">The CLI can read your saved build and the last item you copied, and sends what it reads to its AI provider. It cannot change anything or see your API keys. If you move or update the app, remove the old connection and run the new command.</p>
       </div>
 
       <!-- ── Session ────────────────────────────────────────────────────── -->
@@ -821,6 +828,36 @@ const aiEls = {
   status:          document.getElementById("aiStatus"),
   output:          document.getElementById("aiOutput"),
 };
+
+async function renderConnectCommands() {
+  const box = document.getElementById("connectCommands");
+  for (const { label, text } of await window.poe2Coach.getConnectCommands()) {
+    const row = document.createElement("div");
+    row.style.cssText = "display:block;margin-bottom:10px";
+    row.append(label);
+    const line = document.createElement("div");
+    line.style.cssText = "display:flex;gap:6px;align-items:flex-start;margin-top:4px";
+    const field = document.createElement("textarea");
+    field.readOnly = true;
+    field.setAttribute("aria-label", `${label} setup`);
+    field.value = text;
+    field.rows = 2;
+    field.style.cssText = "flex:1;min-height:0;font-family:monospace;font-size:11px";
+    const button = document.createElement("button");
+    button.className = "btn";
+    button.textContent = "Copy";
+    button.setAttribute("aria-label", `Copy the ${label} setup`);
+    button.addEventListener("click", async () => {
+      await navigator.clipboard.writeText(text);
+      button.textContent = "Copied!";
+      setTimeout(() => { button.textContent = "Copy"; }, 1800);
+    });
+    line.append(field, button);
+    row.append(line);
+    box.append(row);
+  }
+}
+renderConnectCommands();
 
 function setAIStatus(msg, tone="") {
   aiEls.status.textContent = msg;

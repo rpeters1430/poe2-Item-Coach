@@ -324,5 +324,5 @@
     return null;
   }
 
-  return { build, parseStat, stageTargets, compareGear, compareSkills, comparePassives, gemInfo, guideBonus, weaponDps, weaponScore, isWeaponDamageLine };
+  return { build, parseStat, stageTargets, stagePassives, compareItem, compareGear, compareSkills, comparePassives, gemInfo, guideBonus, weaponDps, weaponScore, isWeaponDamageLine };
 }));

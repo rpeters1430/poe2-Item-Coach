@@ -21,6 +21,7 @@ Thumbs.db
 !.env.example
 ai-settings.json
 session.json
+last-item.json
 
 # Editor files
 .vscode/

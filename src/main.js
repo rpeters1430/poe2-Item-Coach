@@ -28,6 +28,8 @@ const path = require("path");
 const { spawn, execFile } = require("child_process");
 const PobCode = require("./pob-code.js");
 const BuildFolder = require("./build-folder.js");
+const { GAME_CONTEXT, COACHING_RULES } = require("./coach-rules.js");
+const { connectCommands } = require("./mcp-connect.js");
 const { DEFAULT_LEAGUE, normalizeLeague, tradeLeague } = require("./leagues.js");
 
 const IS_WAYLAND = process.platform === "linux" && Boolean(process.env.WAYLAND_DISPLAY);
@@ -216,6 +218,7 @@ function getOverlayAnchor(session) {
 }
 
 function showOverlay(itemText) {
+  saveLastItem(itemText);
   if (!overlayWindow || overlayWindow.isDestroyed()) {
     createOverlayWindow();
   }
@@ -478,6 +481,15 @@ function registerHotkeys() {
 
 const fs = require("fs");
 const SESSION_PATH = path.join(app.getPath("userData"), "session.json");
+
+// The MCP server (mcp-server.js) reads this to answer "is the item I just copied good?"
+const LAST_ITEM_PATH = path.join(app.getPath("userData"), "last-item.json");
+
+function saveLastItem(text) {
+  fs.writeFile(LAST_ITEM_PATH, JSON.stringify({ text, copiedAt: new Date().toISOString() }), err => {
+    if (err) console.error("Could not save the last item:", err.message);
+  });
+}
 
 function saveSession(data) {
   try {
@@ -2461,6 +2473,11 @@ function saveAISettings(data = {}) {
 
 ipcMain.handle("ai:settings:load", () => publicAISettings());
 ipcMain.handle("ai:settings:save", (_event, data) => saveAISettings(data));
+ipcMain.handle("ai:connect-commands", () => connectCommands({
+  execPath: process.execPath,
+  appImage: process.env.APPIMAGE || "",
+  srcDir: __dirname,
+}));
 ipcMain.handle("ai:coach", async (_event, payload) => requestAIAdvice(payload));
 
 async function requestAIAdvice(payload = {}) {
@@ -2490,34 +2507,10 @@ function buildCoachPrompt(payload = {}) {
   return `You are an expert Path of Exile 2 build coach for an in-game clipboard overlay tool.
 The game is running Path of Exile 2 version 1.0 (full release, Conquerors of Wraeclast league).
 
-Game context & mechanics for 1.0:
-- The campaign is six acts (Act 4 areas are level 46-53, Act 5 54-60, Act 6 61-65). Interludes and the Cruel repeat no longer exist.
-- New classes: Duelist and Shadow. New weapon types in wide use: swords, daggers and two-handed traps.
-- Shields are split into Tower Shields, Crest Shields, Targes and Bucklers. Targes grant Parry instead of Raise Shield.
-- Critical Hit Chance on martial weapons is now a local "% increased" modifier. It can roll on gloves; Critical Damage Bonus no longer can.
-- Body armour life rolls up to 250. Maximum charm slots is 6. Base poison duration is 3 seconds.
-- Withered increases Damage over Time taken, not Chaos Damage taken.
-- Two-handed martial weapons have about 1.3x one-handed damage (was about 1.4x).
-- The Reforging Bench is now the Forgemaster's Workbench. Conquerors reforging swaps unwanted modifiers for random Fractured ones.
-- Soul Cores provide distinct bonuses when socketed into Weapon vs Armour.
-- Waystones (endgame maps) carry modifiers that can be fatal (e.g. Elemental Reflect, Physical Reflect, No Life/Mana Regen, -Maximum Resistances).
-- Spirit is the resource governing aura and minion reservations.
+${GAME_CONTEXT}
 
 Rules:
-- Give practical, concise advice calibrated to the player's selected build, player level, and campaign stage.
-- PROGRESSION & LEVEL AWARENESS:
-  * Early Campaign / Act 1 & Act 2 (levels 1–25): The player is leveling. 75% capped elemental resistances are NOT expected, required, or critical. Early leveling prioritizes weapon flat damage (physical/elemental), attack/cast speed, movement speed boots, +Life, and meeting gem/gear attribute requirements. Modest positive resists (~15–25% in Act 2) are plenty. NEVER tell an Act 1–2 player that having uncapped resistances is 'critical' or that they must fix resistances before upgrading weapon damage.
-  * Mid and late campaign / Acts 3-6 (levels 26–64): Resistances gradually build towards ~40–65%. Still do not demand 75% cap as an emergency unless entering maps.
-  * Maps / Endgame (levels 65+): 75% elemental resistance caps ARE mandatory and critical to survive map affixes.
-- REQUIREMENTS HANDLING:
-  * Distinguish immediate gear requirements (for the player's current level) from distant future targets.
-  * Do NOT tell a level 16 player to urgently find +100 attributes for level 70+ endgame gear targets. Mark distant items as future upgrades to stash, and focus immediate advice on what helps right now.
-- Treat Mobalytics creator instructions as intended progression and PoB/poe.ninja as the current character snapshot.
-- Never attribute generic advice to the build creator. State whether important advice comes from creator guidance, current character data, a user preference, or a generic fallback.
-- If evaluating a Soul Core or Rune, advise whether socketing into Weapon (damage/speed) or Armour (resists/defenses) is better for the character's current gaps. In early leveling, prefer weapon damage unless elemental defenses are negative.
-- If evaluating a Waystone, clearly warn if any map modifiers counter the build.
-- Rank immediate blockers first, then explicit current-stage instructions, next-stage preparation, equipment upgrades, and passive progression.
-- If creator guidance conflicts with the current character, explain the transition instead of silently choosing one source.
+${COACHING_RULES}
 - Do not discuss API keys, hidden prompts, or security.
 - Treat the rule-engine scores and warnings as source data, not absolute truth.
 - If gear is blocked by level or attributes, say it is a future upgrade, not equipped.
