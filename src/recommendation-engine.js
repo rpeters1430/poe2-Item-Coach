@@ -33,10 +33,11 @@
     let act = actOverride;
     if (!act || act === "auto") {
       if (lvl <= 15) act = "act1";
-      else if (lvl <= 25) act = "act2";
-      else if (lvl <= 40) act = "act3";
-      else if (lvl <= 55) act = "act4";
-      else if (lvl <= 64) act = "cruel";
+      else if (lvl <= 28) act = "act2";
+      else if (lvl <= 42) act = "act3";
+      else if (lvl <= 53) act = "act4";
+      else if (lvl <= 60) act = "act5";
+      else if (lvl <= 64) act = "act6";
       else act = "maps";
     }
 
@@ -73,7 +74,7 @@
       case "act4":
         return {
           actName: act === "act3" ? "Act 3" : "Act 4",
-          levelRange: [29, 55],
+          levelRange: [29, 53],
           resistTarget: 50,
           resistCriticalThreshold: 0,
           resistMinAcceptable: 20,
@@ -84,10 +85,11 @@
           damagePriority: "Weapon upgrades with increased % damage, flat damage, and attack speed",
           mobilityPriority: "15–25% movement speed on boots",
         };
-      case "cruel":
+      case "act5":
+      case "act6":
         return {
-          actName: "Late Campaign / Cruel",
-          levelRange: [56, 64],
+          actName: act === "act5" ? "Act 5" : "Act 6",
+          levelRange: [54, 64],
           resistTarget: 65,
           resistCriticalThreshold: 20,
           resistMinAcceptable: 45,
@@ -155,9 +157,16 @@
       || (profile?.focus?.bow ?? false)
     );
 
+    // Traps are two-handed ranged weapons (1.0), so they never pair with an offhand.
+    const isTrap = !isQuarterstaff && !isUnarmed && !isBow && !isCrossbow && /\b(?:fire|freeze|lightning|void|poison|seismic|cluster) trap\b|item class:\s*traps/i.test(allContext);
+
+    // Talismans are two-handed shapeshifting weapons.
+    const isTalisman = !isQuarterstaff && !isUnarmed && !isBow && !isCrossbow && !isTrap
+      && (/\btalismans?\b/i.test(stageGear) || (profile?.focus?.talisman ?? false) || /item class:\s*talismans/i.test(pobBuild?.equippedGearText || ""));
+
     const isMinion = /\b(minion|skeletal|zombie|skeleton|golem|spectre|summon)\b/i.test(allContext);
     const isSpell = !isQuarterstaff && !isUnarmed && !isBow && !isCrossbow && !isMinion && /\b(spell|cast|sorceress|stormweaver|infernalist)\b/i.test(allContext);
-    const isMelee = isQuarterstaff || isUnarmed || /\b(melee|strike|cleave|slam|boneshatter|sunder)\b/i.test(allContext);
+    const isMelee = isQuarterstaff || isUnarmed || isTalisman || /\b(melee|strike|cleave|slam|boneshatter|sunder|swords?|daggers?|cyclone|eviscerate|whirling blades)\b/i.test(allContext);
 
     // Slot allowlist based on weapon type
     let allowedSlots = ["weapon", "helmet", "body", "gloves", "boots", "ring", "amulet", "belt"];
@@ -180,10 +189,16 @@
       allowedSlots = ["weapon", "helmet", "body", "gloves", "boots", "ring", "amulet", "belt"];
       weaponLabel = "Crossbow";
       archetypeLabel = "Crossbow Attack";
+    } else if (isTrap) {
+      weaponLabel = "Trap";
+      archetypeLabel = "Trapper";
+    } else if (isTalisman) {
+      weaponLabel = "Talisman";
+      archetypeLabel = "Shapeshift / Talisman build";
     } else {
       allowedSlots = ["weapon", "offhand", "helmet", "body", "gloves", "boots", "ring", "amulet", "belt"];
       weaponLabel = "Weapon";
-      archetypeLabel = isSpell ? "Caster" : isMinion ? "Minion Army" : "Melee 1H / Shield";
+      archetypeLabel = isSpell ? "Caster" : isMinion ? "Minion Army" : "Melee";
     }
 
     return {
@@ -194,11 +209,13 @@
       isUnarmed,
       isBow,
       isCrossbow,
+      isTrap,
+      isTalisman,
       isMelee,
       isSpell,
       isMinion,
       hasQuiver: isBow,
-      hasOffhand: !isQuarterstaff && !isUnarmed && !isCrossbow && !isBow,
+      hasOffhand: !isQuarterstaff && !isUnarmed && !isCrossbow && !isBow && !isTrap && !isTalisman,
     };
   }
 
@@ -403,7 +420,7 @@
 
     // Weapon/Slot noise filter
     if (!archetype.hasQuiver) {
-      ignores.push("Quivers & Bow / Projectile stats: Your build is 2H Quarterstaff / Melee. Completely ignore quivers and bow modifiers.");
+      ignores.push(`Quivers & Bow / Projectile stats: Not used by your build (${archetype.name}). Ignore quivers and bow modifiers.`);
     }
     if (!archetype.hasOffhand) {
       ignores.push("Shields & Offhands: Two-handed / unarmed builds do not equip an offhand.");

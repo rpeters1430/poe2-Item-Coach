@@ -42,6 +42,9 @@ contextBridge.exposeInMainWorld("poe2Coach", {
   /** Load the saved session from disk (returns a Promise) */
   loadSession: () => ipcRenderer.invoke("session:load"),
 
+  /** List .build files found in the game's BuildPlanner folder, grouped by guide. */
+  listGameBuilds: () => ipcRenderer.invoke("builds:list"),
+
   // ── Optional AI Coach calls ───────────────────────────────────────────────
   /** Load AI settings without exposing the stored API key */
   loadAISettings: () => ipcRenderer.invoke("ai:settings:load"),

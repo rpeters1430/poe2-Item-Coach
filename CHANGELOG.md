@@ -4,6 +4,30 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+## 2.2.0
+
+### Added
+- Health report: a guide checklist comparing gear stats, skills, supports and passives with the guide stage, what to do next, and what the next stage adds. `npm run fetch-guide-data` refreshes its data.
+- **PoE2 1.0 support**: Conquerors of Wraeclast leagues (including HC and SSF), Acts 5 and 6, Duelist and Shadow ascendancies, and the new sword, dagger, trap and shield item classes. Saved Forbidden Rites leagues move to the matching 1.0 league.
+- Refreshed unique items (506) and life tiers from poe2db. Settings has a "What changed in 1.0" tab, and the AI Coach prompt describes 1.0.
+- **Linux support**: runs through XWayland, reads the Wayland clipboard with `wl-paste`, and adds an "Overlay position" tray menu.
+- The .build Files tab lists builds from the game's BuildPlanner folder (including inside the Proton prefix) and imports a whole guide in one click.
+- `--show` and `--hide` control a running copy. Launching the app a second time opens settings instead of starting a duplicate.
+
+### Fixed
+- poe.ninja prices use the PoE2 endpoint; the old one returned 404. Prices are shown in exalted or divine.
+- Trade Value finds mods that start with a plus sign, such as `+30 to maximum Life`.
+- Ascendancy ids (for example `Monk1`) now map to the right names.
+- "Import guide text" no longer replaces a guide fetched with "Import URL" by a single generic stage. Sessions saved that way are repaired on start.
+- The saved build is selected again when Settings opens.
+- Talismans are weapons, not amulets; armour with Energy Shield is no longer read as a shield; items in the inactive weapon set are ignored.
+- Resistances on guide gear no longer make a build count as cold, fire, lightning or chaos, and importing a character no longer erases the guide's focus.
+- Attack weapons are scored on damage per second, including the base type, instead of on how many damage lines they have.
+- Path of Building and poe.ninja codes import life, ES, eHP, DPS, hit chance, resists and Spirit, corrected for campaign characters.
+- "Early Endgame" and "Act 5 & 6" build files get the right level ranges.
+- Saving settings no longer clears the saved overlay position.
+- `npm run setup` downloads the Electron binary.
+
 ### Added
 - **Dedicated Recommendation Engine & Build-Context Filter (`src/recommendation-engine.js`)**:
   - Solves the collision between character state, build guide stages, and generic slot heuristics by gating all recommendations through an authoritative `BuildContext` filter.

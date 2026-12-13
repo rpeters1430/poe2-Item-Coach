@@ -231,7 +231,7 @@
     #coach-panel {
       padding: 12px 14px;
       display: flex; flex-direction: column; gap: 10px;
-      overflow-y: auto; max-height: 520px;
+      overflow: hidden auto; max-height: 520px; scrollbar-width: thin; scrollbar-color: var(--poe-border-dim) transparent;
     }
 
     /* Verdict badge */
@@ -602,7 +602,7 @@
       <div id="resist-warning-banner" style="display:none; margin: 10px 0; padding: 8px 12px; border-radius: 4px; background: rgba(224, 80, 48, 0.15); border: 1px solid var(--poe-fire); color: #ff8b8b; font-size: 11px; line-height: 1.4;">
       </div>
 
-      <!-- Special PoE2 0.5.5 Mechanics (Soul Cores, Waystones, Tablets, Ultimatums) -->
+      <!-- Special PoE2 Mechanics (Soul Cores, Waystones, Tablets, Ultimatums) -->
       <div class="pca-section" id="special-item-section" style="display:none">
         <div class="pca-title" id="special-item-title">Special Item Advice</div>
         <div id="special-item-content" style="font-size: 12px; line-height: 1.45; padding: 8px 10px; background: rgba(200,162,97,0.06); border: 1px solid var(--poe-border-dim); border-radius: 4px; color: var(--poe-white);">
@@ -697,6 +697,8 @@
 <script src="parser.js"></script>
 <script src="build-knowledge.js"></script>
 <script src="recommendation-engine.js"></script>
+<script src="poe2-guide-data.js"></script>
+<script src="guide-progress.js"></script>
 <script src="overlay-renderer.js"></script>
 </body>
 </html>

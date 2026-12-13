@@ -41,11 +41,13 @@ function main() {
   checkNodeVersion();
   run("npm install");
   approveScripts();
+  run("npx install-electron"); // npm does not download the Electron binary itself
   run("npm run check");
 
   console.log("\nSetup complete.");
   console.log("  Run the app:               npm start");
   console.log("  Build a Windows installer: npm run build-win");
+  console.log("  Build a Linux AppImage:    npm run build-linux");
 }
 
 main();

@@ -62,6 +62,27 @@ npm start
 
 The app starts in the system tray. A tray icon appears (bottom-right on Windows).
 
+### Linux (Steam / Proton)
+
+Tested on Fedora 45 with KDE Plasma on Wayland. Run from source as above, or build an AppImage with `npm run build-linux`.
+
+1. Install the clipboard helper if you don't have it: `sudo dnf install wl-clipboard`. A native Wayland game's clipboard is invisible to the overlay without it.
+2. Start the overlay with `npm start`, then start PoE2 from Steam. The order doesn't matter, and PoE2 needs no extra launch options.
+3. Open settings by right-clicking the tray icon, or by running `npm start` a second time.
+
+On Wayland the popup opens on the left of the screen, because the overlay can't see the cursor over a native Wayland game. Use **Overlay position** in the tray menu to move it. "Near cursor" works if the game runs through XWayland.
+
+If PoE2 runs with `PROTON_ENABLE_WAYLAND=1` (often set for HDR), `Esc` and `Ctrl+Shift+G` may not reach the overlay while the game has focus. Click ✕ to close it, or bind these commands in System Settings → Keyboard → Shortcuts:
+
+```bash
+npm --prefix /path/to/poe2-Item-Coach start -- --hide   # close the popup
+npm --prefix /path/to/poe2-Item-Coach start -- --show   # show it for the current clipboard item
+```
+
+**Getting a build code on Linux:** Path of Building for PoE2 runs through the community Flatpak `flatpak install flathub community.pathofbuilding.PathOfBuilding`. Open "Path of Building PoE 2", import your character under Import/Export Build, generate a code, and paste it into Settings → pobb.in / PoB.
+
+gamescope isn't supported: it runs the game in its own nested display, which the overlay can't draw over.
+
 ### Create a GitHub repo from this zip
 
 After extracting the zip:
