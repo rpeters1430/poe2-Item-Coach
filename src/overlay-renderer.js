@@ -258,7 +258,8 @@ function scoreItem(item, profile, slot, stageKey) {
     hits.push({ line: "Weapon damage", category: "damage", points: weapon.points, note: weapon.note, ruleIndex: -1, tierInfo: null });
   }
 
-  for (const line of item.mods) {
+  // Combined, so split modifiers score the same as an import's totals
+  for (const line of [...combineModLines(item.implicits), ...combineModLines(item.explicits)]) {
     if (weapon && GuideProgress.isWeaponDamageLine(line)) continue;
     for (let i = 0; i < rules.length; i++) {
       const rule = rules[i];
@@ -572,6 +573,36 @@ function tierRelClass(ti) {
   return "tN";
 }
 
+const SPECIAL_MOD_LABELS = {
+  bloodforged: "Bloodforged modifier (locked)",
+  fractured:   "Fractured modifier (locked)",
+  desecrated:  "Desecrated modifier (Abyss)",
+};
+
+// Forged modifiers show red and desecrated ones green, as they do in game.
+function affixHtml(line, tag, item) {
+  const label = SPECIAL_MOD_LABELS[tag];
+  const restored = label && item.restoredMods?.includes(line);
+  const title = label ? ` title="${label}${restored ? ", not in this copy, taken from your saved item" : ""}"` : "";
+  return `<div class="affix-line ${label ? tag : modClass(line)}"${title}>${esc(line)}${restored ? " *" : ""}</div>`;
+}
+
+function renderSameItemNote(item, sameItem) {
+  const note = document.getElementById("same-item-note");
+  if (!note) return;
+  const lines = [];
+  if (sameItem?.status === "unchanged") lines.push("This is your equipped item, with the same stats.");
+  if (sameItem?.status === "changed") {
+    lines.push("This is your equipped item with changed stats.");
+    if (sameItem.added.length) lines.push(`Now has: ${sameItem.added.join("; ")}`);
+    if (sameItem.removed.length) lines.push(`No longer has: ${sameItem.removed.join("; ")}`);
+  }
+  if (sameItem?.restored.length) lines.push(`* Not in this copy, taken from your saved item: ${sameItem.restored.join("; ")}`);
+  if (item.hasUnlistedFracture) lines.push("This item has a fractured modifier, but the copy doesn't say which. Copy with Ctrl+Alt+C to include it.");
+  note.innerHTML = lines.map(l => `<div>${esc(l)}</div>`).join("");
+  note.style.display = lines.length ? "" : "none";
+}
+
 function tierBadgeHtml(ti) {
   if (!ti) return "";
   const cls   = tierRelClass(ti);
@@ -657,18 +688,14 @@ function renderTooltip(item, isEquipped = false) {
   if (sepProps) sepProps.style.display = propsHtml ? "" : "none";
 
   // Implicits
-  const implHtml = item.implicits.map((l, i) => {
-    return `<div class="affix-line ${modClass(l)}">${esc(l)}</div>`;
-  }).join("");
+  const implHtml = item.implicits.map((l, i) => affixHtml(l, item.implicitTags?.[i], item)).join("");
   const implicitsEl = document.getElementById(`${prefix}-implicits`);
   if (implicitsEl) implicitsEl.innerHTML = implHtml;
   const sepImplicits = document.getElementById(isEquipped ? "eq-sep-implicits" : "sep-implicits");
   if (sepImplicits) sepImplicits.style.display = (implHtml && item.explicits.length) ? "" : "none";
 
   // Explicits
-  const explHtml = item.explicits.map((l, i) => {
-    return `<div class="affix-line ${modClass(l)}">${esc(l)}</div>`;
-  }).join("");
+  const explHtml = item.explicits.map((l, i) => affixHtml(l, item.explicitTags?.[i], item)).join("");
   const affixesEl = document.getElementById(`${prefix}-affixes`);
   if (affixesEl) affixesEl.innerHTML = explHtml || (item.mods.length === 0 ? '<div class="affix-line plain" style="color:var(--poe-muted);font-style:italic">Unidentified</div>' : "");
 }
@@ -774,8 +801,8 @@ function buildStatDelta(newItem, equippedItem) {
   const newMap = new Map();   // sig → { value, line }
   const eqMap  = new Map();
 
-  const newMods = [...(newItem.implicits || []), ...(newItem.explicits || [])];
-  const eqMods  = [...(equippedItem.implicits || []), ...(equippedItem.explicits || [])];
+  const newMods = combineModLines([...(newItem.implicits || []), ...(newItem.explicits || [])]);
+  const eqMods  = combineModLines([...(equippedItem.implicits || []), ...(equippedItem.explicits || [])]);
 
   for (const mod of newMods) {
     const sig = getStatSignature(mod);
@@ -1392,17 +1419,19 @@ function buildGearMap(gearText) {
   return map;
 }
 
-function itemIdentity(item) {
+function itemIdentity(item, useUniqueId = true) {
   if (!item) return "";
   const uniqueId = String(item.raw || "").match(/^Unique ID:\s*(.+)$/im)?.[1]?.trim();
-  if (uniqueId) return `id:${uniqueId.toLowerCase()}`;
+  if (uniqueId && useUniqueId) return `id:${uniqueId.toLowerCase()}`;
   const name = String(item.names?.[0] || "").trim().toLowerCase();
   return name ? `name:${name}` : "";
 }
 
 function sameItemIdentity(a, b) {
-  const aIdentity = itemIdentity(a);
-  return Boolean(aIdentity && aIdentity === itemIdentity(b));
+  // Only imports carry a Unique ID; against an in-game copy, compare names instead.
+  const useUniqueId = [a, b].every(item => itemIdentity(item).startsWith("id:"));
+  const aIdentity = itemIdentity(a, useUniqueId);
+  return Boolean(aIdentity && aIdentity === itemIdentity(b, useUniqueId));
 }
 
 function findSavedGearEntry(gearText, slot, copiedItem) {
@@ -1491,6 +1520,7 @@ let lastItem        = null;
 let lastScored      = null;
 let lastSlot        = "unknown";
 let lastItemText    = "";
+let lastMergedText  = ""; // lastItemText plus anything carried over from the saved version
 let currentSavedEntry = null;
 
 const shell      = document.getElementById("shell");
@@ -1537,15 +1567,17 @@ function annotateItemTiers(item) {
   item.explicitTiers = item.explicits.map(l => detectModTier(l, item.ilvl));
   item.implicitTiers = item.implicits.map(l => detectModTier(l, item.ilvl));
   item.modTierMap    = new Map();
+  for (const line of combineModLines(item.explicits)) {
+    const tier = detectModTier(line, item.ilvl);
+    if (tier) item.modTierMap.set(line, tier);
+  }
   item.explicits.forEach((l, i) => { if (item.explicitTiers[i]) item.modTierMap.set(l, item.explicitTiers[i]); });
   item.implicits.forEach((l, i) => { if (item.implicitTiers[i]) item.modTierMap.set(l, item.implicitTiers[i]); });
 }
 
 function render(itemText) {
   lastItemText = itemText;
-  const item = parseItem(itemText);
-  annotateItemTiers(item);
-  lastItem    = item;
+  let item = parseItem(itemText);
 
   // Auto-set slot
   const det = inferSlot(item);
@@ -1561,18 +1593,31 @@ function render(itemText) {
   }
   lastSlot = slotSelect.value;
 
+  const savedEntry = findSavedGearEntry(savedFullSession?.fullGearText || "", lastSlot, item) || savedGearMap[lastSlot];
+  currentSavedEntry = savedEntry;
+
+  // Copying the equipped item again: keep what the saved version knows and the copy leaves out
+  const sameItem = savedEntry?.item && sameItemIdentity(savedEntry.item, item)
+    ? reconcileItemCopy(itemText, savedEntry.item) : null;
+  lastMergedText = sameItem?.text || itemText;
+  if (sameItem) {
+    item = parseItem(lastMergedText);
+    item.restoredMods = sameItem.restored;
+  }
+  annotateItemTiers(item);
+  lastItem = item;
+
   const stageKey = stageSelect.value;
   const scored   = scoreItem(item, activeProfile, lastSlot, stageKey);
   lastScored     = scored;
 
   // Saved comparison
-  const savedEntry = findSavedGearEntry(savedFullSession?.fullGearText || "", lastSlot, item) || savedGearMap[lastSlot];
-  currentSavedEntry = savedEntry;
   let savedScored  = null;
   let compDelta    = null;
   if (savedEntry?.item) {
+    annotateItemTiers(savedEntry.item);
     savedScored = scoreItem(savedEntry.item, activeProfile, lastSlot, stageKey);
-    compDelta   = scored.total - savedScored.total;
+    compDelta   = sameItem?.status === "unchanged" ? 0 : scored.total - savedScored.total;
   }
 
   // Hide AI & Trade box on new item
@@ -1606,6 +1651,18 @@ function render(itemText) {
 
   renderTooltip(item);
   renderCoach(scored, compDelta, savedScored ? { ...savedEntry, scores:savedScored.scores, hits:savedScored.hits } : null);
+  renderSameItemNote(item, sameItem);
+  if (sameItem) {
+    const changed = sameItem.status === "changed";
+    const tone = changed && compDelta < 0 ? "warn" : "good";
+    document.getElementById("verdict-badge").className = `verdict-badge ${tone}`;
+    const label = document.getElementById("verdict-label");
+    label.textContent = changed ? "Equipped item changed" : "Already equipped";
+    label.className = `verdict-label ${tone}`;
+    document.getElementById("verdict-opinion").textContent = changed
+      ? "This is the item you have equipped, with new stats. Use \"Update equipped item\" to save them."
+      : "This is the item you have equipped. Nothing has changed.";
+  }
 
   // Unique item price lookup (non-blocking — updates badge once fetched)
   if (String(item.rarity||"").toLowerCase() === "unique") {
@@ -1841,7 +1898,7 @@ function swapEquippedItem() {
   if (!savedFullSession || !lastItemText || lastSlot === "unknown") return null;
   const previousEntry = currentSavedEntry || savedGearMap[lastSlot];
   const previousName = previousEntry?.item?.names?.[0] || null;
-  savedFullSession.fullGearText = replaceInGearMap(savedFullSession.fullGearText||"", lastSlot, lastItemText);
+  savedFullSession.fullGearText = replaceInGearMap(savedFullSession.fullGearText||"", lastSlot, lastMergedText || lastItemText);
   savedGearMap = buildGearMap(savedFullSession.fullGearText);
   window.poe2Coach.saveSession(savedFullSession);
   return previousName;
@@ -1915,12 +1972,12 @@ document.getElementById("ai-btn").addEventListener("click", async () => {
     copiedItem: {
       name: lastScored.item.names[0] || "Unknown Item",
       slot: lastSlot,
-      mods: lastScored.item.mods || [],
+      mods: describeMods(lastScored.item),
     },
     equippedItem: savedScored ? {
       name: savedEntry.item.names[0] || "Unknown Item",
       slot: lastSlot,
-      mods: savedEntry.item.mods || [],
+      mods: describeMods(savedEntry.item),
     } : null,
     categoryDeltas,
     buildKnowledge: window.BuildKnowledge?.compactForCoach(savedFullSession?.buildKnowledge) || null,
