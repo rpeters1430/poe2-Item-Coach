@@ -12,7 +12,8 @@ const GAME_CONTEXT = `Game context & mechanics for 1.0:
 - Body armour life rolls up to 250. Maximum charm slots is 6. Base poison duration is 3 seconds.
 - Withered increases Damage over Time taken, not Chaos Damage taken.
 - Two-handed martial weapons have about 1.3x one-handed damage (was about 1.4x).
-- The Reforging Bench is now the Forgemaster's Workbench. Conquerors reforging swaps unwanted modifiers for random Fractured ones.
+- The Reforging Bench is now the Forgemaster's Workbench. Conquerors reforging swaps unwanted modifiers for random Fractured ones, or raises a modifier by one tier.
+- Modifiers marked (fractured) or (bloodforged) are locked: crafting cannot remove or change them. (desecrated) marks one added through Abyss crafting.
 - Soul Cores provide distinct bonuses when socketed into Weapon vs Armour.
 - Waystones (endgame maps) carry modifiers that can be fatal (e.g. Elemental Reflect, Physical Reflect, No Life/Mana Regen, -Maximum Resistances).
 - Spirit is the resource governing aura and minion reservations.`;

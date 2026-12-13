@@ -70,28 +70,29 @@ function parseItem(text) {
 
   // Separate implicits from explicits
   const sections2 = raw.split(/\r?\n--------\r?\n/);
-  let implicits = [];
-  let explicits = [];
-  
-  const cleanLine = (l) => l.replace(/\{[a-zA-Z0-9_]+\}/g, "").replace(/\([^)]*\)/g, "").replace(/\s+/g, " ").trim();
-  
-  const modSections = sections2.filter(sec => {
-    const lines = sec.trim().split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-    if (lines.some(l => /^Rarity:/i.test(l))) return false;
-    return lines.some(isModLike) && !lines.every(l => /^(Item Class|Rarity|Requires|Item Level|Quality|Armour|Evasion|Energy Shield|Physical Damage|Critical|Attacks|Weapon Range):/i.test(l));
-  });
-  if (modSections.length === 1) {
-    explicits = modSections[0].trim().split(/\r?\n/).map(l=>cleanLine(l.trim())).filter(Boolean).filter(isModLike);
-  } else if (modSections.length >= 2) {
-    implicits = modSections[0].trim().split(/\r?\n/).map(l=>cleanLine(l.trim())).filter(Boolean).filter(isModLike);
-    explicits = modSections.slice(1).flatMap(s => s.trim().split(/\r?\n/).map(l=>cleanLine(l.trim())).filter(Boolean).filter(isModLike));
-  }
+  const modSections = sections2
+    .map(sec => sec.split(/\r?\n/).map(l => l.trim()).filter(Boolean))
+    .filter(lines => !lines.some(l => /^Rarity:/i.test(l)))
+    .map(parseModSection)
+    .filter(section => section.mods.length);
+  // With several sections the first holds implicits/runes, unless its own markers say otherwise.
+  const hasImplicitSection = modSections.length >= 2 && !modSections[0].isExplicit;
+  const implicitMods = hasImplicitSection ? modSections[0].mods : [];
+  const explicitMods = modSections.slice(hasImplicitSection ? 1 : 0).flatMap(s => s.mods);
+  const implicits = implicitMods.map(m => m.line);
+  const explicits = explicitMods.map(m => m.line);
 
   const parsed = {
     raw, itemClass, rarity, ilvl, quality, names,
     reqLevel, reqStr, reqDex, reqInt, reqLine,
     propLines, implicits, explicits,
     mods: [...implicits, ...explicits],
+    // Parallel to implicits/explicits: "fractured", "desecrated", "rune", ... or null
+    implicitTags: implicitMods.map(m => m.tag),
+    explicitTags: explicitMods.map(m => m.tag),
+    // The copy says the item is fractured but not which modifier (plain Ctrl+C)
+    hasUnlistedFracture: allLines.some(l => /^Fractured Item$/i.test(l))
+      && !explicitMods.some(m => m.tag === "fractured"),
     socketBonuses,
     waystoneTier,
     ultimatumReq,
@@ -100,6 +101,162 @@ function parseItem(text) {
 
   parsed.slot = inferSlot(parsed);
   return parsed;
+}
+
+// Where a modifier came from, most specific first. The game writes these as
+// "{ Fractured Prefix Modifier ... }" headers or "(desecrated)" suffixes, PoB as "{fractured}" prefixes.
+const MOD_TAGS = ["bloodforged", "fractured", "desecrated", "crafted", "rune", "enchant", "implicit"];
+// League-crafted modifiers, which a copy of the item may leave out or not mark
+const SPECIAL_MOD_TAGS = ["bloodforged", "fractured", "desecrated"];
+// Nothing can remove or change these once they are on the item
+const LOCKED_MOD_TAGS = ["bloodforged", "fractured"];
+
+const MOD_HEADER = /^\{\s*([^"{}]*?)\bModifier\b.*\}$/i;
+
+function cleanModLine(line) {
+  return String(line || "").replace(/\{[a-zA-Z0-9_]+\}/g, "").replace(/\([^)]*\)/g, "").replace(/\s+/g, " ").trim();
+}
+
+function inlineModTag(line) {
+  const markers = (String(line).match(/\{[a-z]+\}|\([a-z]+\)/gi) || []).map(m => m.slice(1, -1).toLowerCase());
+  return MOD_TAGS.find(tag => markers.includes(tag)) || null;
+}
+
+function parseModSection(lines) {
+  const mods = [];
+  let isExplicit = false;
+  let header = null;
+  let inReminder = false;
+  for (const raw of lines) {
+    // Reminder text in parentheses can wrap over several lines
+    if (inReminder || (raw.startsWith("(") && !raw.includes(")"))) {
+      inReminder = !raw.includes(")");
+      continue;
+    }
+    const headerMatch = raw.match(MOD_HEADER);
+    if (headerMatch) {
+      const kind = headerMatch[1].toLowerCase();
+      header = { tag: MOD_TAGS.find(tag => kind.includes(tag)) || null };
+      if (/prefix|suffix|unique/.test(kind)) isExplicit = true;
+      continue;
+    }
+    const line = cleanModLine(raw);
+    const tag = inlineModTag(raw) || header?.tag || null;
+    // A header or marker proves the line is a modifier even when its wording is unfamiliar
+    if (!line || !(header || tag || isModLike(line))) continue;
+    if (SPECIAL_MOD_TAGS.includes(tag)) isExplicit = true;
+    mods.push({ line, tag });
+  }
+  return { mods, isExplicit };
+}
+
+/**
+ * Adds up lines for the same stat. The game lists each modifier separately
+ * (+7 and +27 to maximum Mana), Path of Building only the total (+34).
+ */
+function combineModLines(lines) {
+  const NUMBER = /[+-]?\d+(?:\.\d+)?/g;
+  const combined = new Map();
+  for (const line of lines || []) {
+    const numbers = line.match(NUMBER) || [];
+    const additive = numbers.length === 1 || /^Adds \d+ to \d+ /i.test(line);
+    const key = additive ? line.toLowerCase().replace(NUMBER, "#") : line.toLowerCase();
+    const entry = combined.get(key);
+    if (!entry) combined.set(key, { line, numbers: numbers.map(Number), additive });
+    else if (additive) {
+      entry.numbers = entry.numbers.map((n, i) => Math.round((n + Number(numbers[i])) * 100) / 100);
+      let i = 0;
+      entry.line = entry.line.replace(NUMBER, old => {
+        const total = entry.numbers[i++];
+        return /^[+-]/.test(old) && total >= 0 ? `+${total}` : String(total);
+      });
+    }
+  }
+  return [...combined.values()].map(entry => entry.line);
+}
+
+function comparableMods(item) {
+  return [
+    ...item.implicits.map((line, i) => ({ line, tag: item.implicitTags[i] })),
+    ...item.explicits.map((line, i) => ({ line, tag: item.explicitTags[i] })),
+  ]
+    // Imports and game copies write these differently
+    .filter(m => !/^(Bonded|Charm Slots):/i.test(m.line))
+    .map(m => ({ ...m, key: m.line.toLowerCase(), stat: m.line.toLowerCase().replace(/[+-]?\d+(?:\.\d+)?/g, "#") }));
+}
+
+/**
+ * Compares a fresh copy with the saved version of the same item. The caller
+ * has already matched them by name or Unique ID.
+ *
+ * Returns null when they turn out to be different items, otherwise:
+ *   status   "unchanged" | "changed"
+ *   text     the copy, with marks and locked modifiers it left out put back
+ *   restored modifier lines taken from the saved version
+ *   added / removed  modifier lines that differ
+ */
+function reconcileItemCopy(text, saved) {
+  const copy = parseItem(text);
+  if (!saved) return null;
+  let remaining = comparableMods(saved);
+  const matched = [];
+  let added = [];
+  for (const mod of comparableMods(copy)) {
+    const index = remaining.findIndex(m => m.key === mod.key);
+    if (index < 0) { added.push(mod); continue; }
+    matched.push({ copy: mod, saved: remaining.splice(index, 1)[0] });
+  }
+
+  // The same total, split differently between the two sources, is no change
+  const total = (mods, stat) => combineModLines(mods.filter(m => m.stat === stat).map(m => m.line)).join("\n").toLowerCase();
+  for (const stat of new Set(added.map(m => m.stat))) {
+    if (total(added, stat) !== total(remaining, stat)) continue;
+    added = added.filter(m => m.stat !== stat);
+    remaining = remaining.filter(m => m.stat !== stat);
+  }
+
+  const isRare = [copy, saved].every(item => /^rare$/i.test(item.rarity));
+  const differs = added.length > 0 || remaining.length > 0;
+  if (!matched.length || (copy.ilvl && saved.ilvl && copy.ilvl !== saved.ilvl)) return null;
+  // Magic and unique names repeat between items, so only a rare name proves a changed item is the same one
+  if (differs && !isRare) return null;
+
+  // Locked modifiers cannot leave an item. A desecrated one can, so only assume
+  // the copy left it out when nothing else about the item changed.
+  const onlySpecialMissing = !added.length && remaining.every(m => SPECIAL_MOD_TAGS.includes(m.tag));
+  const restored = remaining.filter(m =>
+    !added.some(other => other.stat === m.stat)
+    && (LOCKED_MOD_TAGS.includes(m.tag) || (onlySpecialMissing && m.tag === "desecrated")));
+  const removed = remaining.filter(m => !restored.includes(m));
+
+  const lines = String(text).split(/\r?\n/);
+  for (const pair of matched) {
+    if (pair.copy.tag || !SPECIAL_MOD_TAGS.includes(pair.saved.tag)) continue;
+    const index = lines.findIndex(l => !inlineModTag(l) && cleanModLine(l).toLowerCase() === pair.copy.key);
+    if (index >= 0) lines[index] = `{${pair.saved.tag}}${lines[index].trim()}`;
+  }
+  if (restored.length) {
+    const restoredLines = restored.map(m => `{${m.tag}}${m.line}`);
+    const lastMod = copy.explicits[copy.explicits.length - 1];
+    const index = lastMod ? lines.findLastIndex(l => cleanModLine(l) === lastMod) : -1;
+    if (index >= 0) lines.splice(index + 1, 0, ...restoredLines);
+    else lines.push("--------", ...restoredLines);
+  }
+
+  return {
+    status: added.length || removed.length ? "changed" : "unchanged",
+    text: lines.join("\n"),
+    restored: restored.map(m => m.line),
+    added: combineModLines(added.map(m => m.line)),
+    removed: combineModLines(removed.map(m => m.line)),
+  };
+}
+
+/** Modifier lines with their source spelled out, for the AI coach. */
+function describeMods(item) {
+  const describe = (lines, tags) => (lines || []).map((line, i) =>
+    SPECIAL_MOD_TAGS.includes(tags?.[i]) ? `${line} (${tags[i]})` : line);
+  return [...describe(item.implicits, item.implicitTags), ...describe(item.explicits, item.explicitTags)];
 }
 
 function extractMeta(lines, regex) {
@@ -112,6 +269,7 @@ function isModLike(line) {
   if (line.startsWith("{") && line.endsWith("}")) return false;
   if (/^(Item Class|Rarity|Requires|Item Level|Quality|Unidentified|Corrupted|Mirrored):?/i.test(line)) return false;
   if (/^(Armour|Evasion Rating|Energy Shield|Physical Damage|Critical Hit Chance|Attacks per Second|Weapon Range|Elemental Damage):\s*[\d(]/i.test(line)) return false;
+  if (/^(Rune|Sockets|Evasion):/i.test(line)) return false;
   if (/^(Normal|Magic|Rare|Unique|Currency|Gem|Superior)$/i.test(line)) return false;
   if (/^--------$/.test(line)) return false;
   return /[+\-%\d]|adds|increased|reduced|maximum|speed|damage|life|strength|dexterity|intelligence|armour|evasion|energy shield|projectile|bow|crossbow|resistance|reload|chance|bonus|more|less|wither|poison|ignite|shock|freeze|chill|spirit|tribute|altar|tier|wisp/i.test(line);
@@ -254,6 +412,6 @@ function escapeHtml(value) {
 const esc = escapeHtml;
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { parseItem, extractMeta, isModLike, inferSlot, getModType, analyzeCraftingPotential, escapeHtml, esc };
+  module.exports = { parseItem, reconcileItemCopy, combineModLines, describeMods, extractMeta, isModLike, inferSlot, getModType, analyzeCraftingPotential, escapeHtml, esc };
 }
 
