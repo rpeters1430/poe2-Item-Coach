@@ -1,6 +1,6 @@
 {
   "name": "poe2-gear-coach-overlay",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "description": "PoE2 Gear Coach — polished clipboard overlay with PoE-styled tooltip, comparison engine, and optional AI advice",
   "main": "src/main.js",
   "engines": {
@@ -8,13 +8,13 @@
   },
   "scripts": {
     "setup": "node scripts/setup.js",
-    "start": "electron .",
+    "start": "node scripts/start.js",
     "build-win": "electron-builder --win --x64",
     "build-win-portable": "electron-builder --win portable --x64",
     "build-mac": "electron-builder --mac",
     "build-linux": "electron-builder --linux",
-    "check": "node --check src/main.js && node --check src/preload.js && node --check src/overlay-renderer.js && node --check src/app.js && node --check src/build-knowledge.js && node --check src/recommendation-engine.js && node --check src/pob-code.js && node --check src/poe2-mod-data.js && node --check src/poe2-unique-data.js",
-    "test": "npm run check && npm run test:parser && npm run test:build-knowledge && npm run test:pob-code && npm run test:pobb-gear && npm run test:fetch-uniques && npm run test:unique-data && npm run test:level-up && npm run test:mobalytics && npm run test:monk && npm run test:recommendation && npm run test:clipboard",
+    "check": "node --check src/main.js && node --check src/preload.js && node --check src/overlay-renderer.js && node --check src/app.js && node --check src/build-knowledge.js && node --check src/recommendation-engine.js && node --check src/pob-code.js && node --check src/guide-progress.js && node --check src/poe2-guide-data.js && node --check src/leagues.js && node --check src/build-folder.js && node --check src/poe2-mod-data.js && node --check src/poe2-unique-data.js",
+    "test": "npm run check && npm run test:parser && npm run test:build-knowledge && npm run test:pob-code && npm run test:pobb-gear && npm run test:fetch-uniques && npm run test:unique-data && npm run test:level-up && npm run test:mobalytics && npm run test:monk && npm run test:recommendation && npm run test:clipboard && npm run test:leagues && npm run test:build-folder && npm run test:pob-stats && npm run test:guide-progress",
     "test:parser": "node scripts/test-parser.js",
     "test:build-knowledge": "node scripts/test-build-knowledge.js",
     "test:pob-code": "node scripts/test-pob-code.js",
@@ -26,6 +26,11 @@
     "test:monk": "node scripts/test-monk-quarterstaff.js",
     "test:recommendation": "node scripts/test-recommendation-engine.js",
     "test:clipboard": "node scripts/test-clipboard-watcher.js",
+    "test:build-folder": "node scripts/test-build-folder.js",
+    "test:pob-stats": "node scripts/test-pob-stats.js",
+    "test:guide-progress": "node scripts/test-guide-progress.js",
+    "fetch-guide-data": "node scripts/fetch-guide-data.js",
+    "test:leagues": "node scripts/test-leagues.js",
     "fetch-mods": "node scripts/fetch-poe2db.js",
     "fetch-uniques": "node scripts/fetch-poe2-uniques.js"
   },
@@ -46,7 +51,9 @@
       "target": "dmg"
     },
     "linux": {
-      "target": "AppImage"
+      "target": "AppImage",
+      "category": "Game",
+      "executableArgs": ["--ozone-platform=x11"]
     }
   },
   "devDependencies": {

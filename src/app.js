@@ -273,6 +273,8 @@ function init() {
   stageSelect.addEventListener("change", () => { renderStageDetails(); if (hasEquipmentEntries()) analyzeBuildHealth(); });
   buildFileInput.addEventListener("change", handleBuildImport);
   buildFolderInput?.addEventListener("change", handleBuildImport);
+  document.querySelector("#refreshGameBuildsBtn")?.addEventListener("click", refreshGameBuilds);
+  refreshGameBuilds();
   document.querySelector("#importMobalyticsUrlBtn")?.addEventListener("click", () => handleMobalyticsImport({ fromUrl: true }));
   mobalyticsUrlInput?.addEventListener("keydown", (e) => {
     if (e.key === "Enter") {
@@ -343,8 +345,48 @@ function updateSlotsAndStages() {
   renderStageDetails();
 }
 
+// Shows builds from the game's BuildPlanner folder so nobody has to browse
+// into the Proton prefix. The folder is re-read on import to pick up edits.
+async function refreshGameBuilds() {
+  const list = document.querySelector("#gameBuildList");
+  if (!list || !window.poe2Coach?.listGameBuilds) return;
+  const { folders, builds } = await window.poe2Coach.listGameBuilds();
+  list.textContent = "";
+  if (!builds.length) {
+    list.textContent = folders.length
+      ? `No .build files in ${folders.join(", ")}`
+      : "Could not find the PoE2 BuildPlanner folder. Start the game once, or choose files below.";
+    return;
+  }
+  for (const build of builds) {
+    const row = document.createElement("div");
+    row.style.cssText = "display:flex; align-items:center; justify-content:space-between; gap:12px; padding:8px 0;";
+    const info = document.createElement("div");
+    const title = document.createElement("strong");
+    title.textContent = build.name;
+    const detail = document.createElement("div");
+    detail.textContent = build.files.map(f => f.name.replace(/\.build$/i, "").split(" - ")[0]).join(" · ");
+    detail.title = build.folder;
+    info.append(title, detail);
+    const button = document.createElement("button");
+    button.className = "btn primary";
+    button.style.flexShrink = "0";
+    button.textContent = `Import ${build.files.length} file${build.files.length === 1 ? "" : "s"}`;
+    button.addEventListener("click", async () => {
+      const latest = (await window.poe2Coach.listGameBuilds()).builds
+        .find(b => b.folder === build.folder && b.name === build.name) || build;
+      await importBuildFiles(latest.files.map(f => ({ name: f.name, text: async () => f.text })));
+    });
+    row.append(info, button);
+    list.append(row);
+  }
+}
+
 async function handleBuildImport(event) {
-  const files = Array.from(event.target.files || []);
+  await importBuildFiles(Array.from(event.target.files || []));
+}
+
+async function importBuildFiles(files) {
   if (!files.length) return;
 
   const parsed = [];
@@ -354,7 +396,9 @@ async function handleBuildImport(event) {
     try {
       const text = await file.text();
       const data = JSON.parse(text);
-      parsed.push(normalizeBuildFile(data, file.name));
+      const stage = normalizeBuildFile(data, file.name);
+      stage.variantName = file.name.replace(/\.build$/i, "").split(" - ")[0].trim();
+      parsed.push(stage);
     } catch (error) {
       failures.push(`${file.name}: ${error.message}`);
     }
@@ -371,6 +415,11 @@ async function handleBuildImport(event) {
     (a.passiveCount || 0) - (b.passiveCount || 0) || 
     a.name.localeCompare(b.name)
   );
+  // Two endgame variants can share a level range; name them so they can be told apart.
+  const labels = parsed.map(stage => stage.label);
+  for (const stage of parsed) {
+    if (labels.filter(label => label === stage.label).length > 1) stage.label = `${stage.variantName} (${stage.minLevel}-${stage.maxLevel})`;
+  }
   const importedProfile = createImportedProfile(parsed);
   BUILD_PROFILES.importedBuild = importedProfile;
   renderBuildOptions();
@@ -381,6 +430,8 @@ async function handleBuildImport(event) {
   importSummary.innerHTML = renderImportSummary(importedProfile, failures);
 }
 
+const FETCHED_GUIDE_TEXT = /^(https?:\/\/(?:www\.)?mobalytics\.gg\/\S+)\n[\s\S]*?\nVariants\n/i;
+
 async function handleMobalyticsImport(opts = {}) {
   const urlVal = (mobalyticsUrlInput?.value || "").trim();
   let text = (mobalyticsGuideText?.value || "").trim();
@@ -389,9 +440,11 @@ async function handleMobalyticsImport(opts = {}) {
   if (opts.fromUrl) {
     targetUrl = urlVal;
   } else if (!targetUrl) {
-    const urlMatch = text.match(/^https?:\/\/(?:www\.)?mobalytics\.gg\/\S+$/i);
+    const urlMatch = text.match(/^https?:\/\/(?:www\.)?mobalytics\.gg\/\S+$/i) || text.match(FETCHED_GUIDE_TEXT);
     if (urlMatch) {
-      targetUrl = urlMatch[0];
+      // Text that "Import URL" put in the box is a summary. Parsing it would replace
+      // the real stages with one vague one, so fetch the guide again instead.
+      targetUrl = urlMatch[1] || urlMatch[0];
     } else if (!text && urlVal) {
       targetUrl = urlVal;
     }
@@ -524,6 +577,9 @@ async function handleMobalyticsImport(opts = {}) {
 }
 
 
+// Raise when PoB decoding changes so saved builds are decoded again.
+const POB_IMPORT_VERSION = 2;
+
 async function handlePobbImport() {
   const input = (pobbInput?.value || "").trim();
   if (!pobbSummary) return;
@@ -567,6 +623,7 @@ async function handlePobbImport() {
       decodedItemCount: result.decodedItemCount || 0,
       decodedPobOk: Boolean(result.decodedPobOk),
       rawTextPreview: result.rawTextPreview || "",
+      importVersion: POB_IMPORT_VERSION,
     };
 
     const mismatchWarning = buildIdentityMismatchWarning(getProfile(), build.stats);
@@ -598,7 +655,11 @@ function refreshImportedProfileFromCharacter(build) {
   if (!profile?.imported) return;
   const gearText = (build?.gear || []).map(g => `${g.slot} ${g.name}`).join(" ");
   const liveFocus = inferBuildFocus(`${build?.name || ""} ${gearText} ${(build?.gems || []).join(" ")} ${(build?.keystones || []).join(" ")}`);
-  profile.focus = { ...profile.focus, ...liveFocus };
+  // The character can add to the guide's focus, but gear and gem names not
+  // mentioning something must not erase what the guide says.
+  const guideFocus = profile.importedStages?.length ? inferBuildFocus(buildFocusText(profile.importedStages)) : profile.focus;
+  profile.focus = Object.fromEntries(Object.keys(liveFocus).map(key => [key, Boolean(liveFocus[key] || guideFocus?.[key])]));
+  if (liveFocus.quarterstaff || liveFocus.unarmed) profile.focus.talisman = false;
   if (liveFocus.quarterstaff) {
     profile.focus.bow = false;
     profile.focus.quiver = false;
@@ -644,20 +705,20 @@ function buildIdentityMismatchWarning(profile, pobStats) {
 }
 
 function baseClassForAscendancy(ascendancy, rawId = "") {
-  const internalBase = String(rawId).match(/^(Ranger|Monk|Warrior|Mercenary|Sorceress|Witch|Huntress|Shadow|Duelist|Templar|Druid)\d+$/i)?.[1];
+  const internalBase = String(rawId).match(/^(Ranger|Monk|Warrior|Mercenary|Sorceress|Witch|Huntress|Shadow|Duelist|Templar|Druid)\d+b?$/i)?.[1];
   if (internalBase) return internalBase;
   const byAscendancy = {
     deadeye: "Ranger", pathfinder: "Ranger",
-    invoker: "Monk", "acolyte of chayula": "Monk",
-    titan: "Warrior", warbringer: "Warrior",
+    "martial artist": "Monk", invoker: "Monk", "acolyte of chayula": "Monk",
+    titan: "Warrior", warbringer: "Warrior", "smith of kitava": "Warrior",
     witchhunter: "Mercenary", "gemling legionnaire": "Mercenary", tactician: "Mercenary",
-    stormweaver: "Sorceress", chronomancer: "Sorceress",
-    "blood mage": "Witch", infernalist: "Witch",
-    amazon: "Huntress", survivalist: "Huntress",
-    assassin: "Shadow", trickster: "Shadow",
-    slayer: "Duelist", gladiator: "Duelist",
-    inquisitor: "Templar", hierophant: "Templar",
-    shaman: "Druid", animist: "Druid",
+    stormweaver: "Sorceress", chronomancer: "Sorceress", "disciple of varashta": "Sorceress",
+    infernalist: "Witch", "blood mage": "Witch", lich: "Witch", "abyssal lich": "Witch",
+    amazon: "Huntress", "spirit walker": "Huntress", ritualist: "Huntress",
+    // Some 1.0 patch-note translations say Stalker / Weaponmaster.
+    assassin: "Shadow", infiltrator: "Shadow", stalker: "Shadow",
+    "master at arms": "Duelist", weaponmaster: "Duelist", knight: "Duelist",
+    oracle: "Druid", shaman: "Druid",
   };
   return byAscendancy[String(ascendancy || "").toLowerCase()] || String(ascendancy || "");
 }
@@ -774,7 +835,7 @@ function normalizeMobalyticsGuideText(text) {
   const titleLine = clean.split("\n").map(line => line.trim()).find(line => /guide|build/i.test(line) && line.length < 120 && !/^https?:/i.test(line));
   const name = titleLine || titleFromUrl || "Mobalytics Imported Guide";
   const authorMatch = clean.match(/(?:by|author)\s+([A-Za-z0-9_ -]{2,40})/i);
-  const ascendancyMatch = clean.match(/\b(Deadeye|Pathfinder|Ranger|Witchhunter|Mercenary|Sorceress|Stormweaver|Infernalist|Monk|Invoker|Acolyte|Warrior|Titan|Warbringer)\b/i);
+  const ascendancyMatch = clean.match(/\b(Deadeye|Pathfinder|Ranger|Amazon|Spirit Walker|Ritualist|Huntress|Witchhunter|Tactician|Gemling Legionnaire|Mercenary|Stormweaver|Chronomancer|Disciple of Varashta|Sorceress|Infernalist|Blood Mage|Abyssal Lich|Lich|Witch|Martial Artist|Invoker|Acolyte of Chayula|Monk|Titan|Warbringer|Smith of Kitava|Warrior|Assassin|Infiltrator|Shadow|Master at Arms|Knight|Duelist|Oracle|Shaman|Druid)\b/i);
   const stageRanges = extractMobalyticsStages(clean);
   const focus = inferBuildFocus(clean);
   const priorities = extractMobalyticsPriorities(clean, focus);
@@ -1055,21 +1116,26 @@ function inferVariantRange(name, data = null) {
   if (/crit hybrid/.test(lower) && !/non[-\s]?crit/.test(lower)) return { min: 90, max: 94, label: "Crit Hybrid" };
   if (/non[-\s]?crit.*hybrid swap|hybrid swap/.test(lower)) return { min: 85, max: 89, label: "non-crit Hybrid swap" };
   if (/non[-\s]?crit.*midgame|midgame/.test(lower)) return { min: 77, max: 84, label: "non-crit Midgame" };
+  if (/\bearly[-\s]+end[-\s]?game\b/.test(lower)) return { min: 65, max: 84, label: "Early Endgame (65-84)" };
   if (/^early\b/.test(lower)) return { min: 1, max: 76, label: "Early" };
 
   // Acts and PoE2 progression stages
-  const actMatch = lower.match(/\bact\s*([1-4])\b/);
+  if (/\bacts?\s*5\s*(?:&|and|[-–—+/])\s*6\b/.test(lower)) return { min: 54, max: 64, label: "Acts 5-6 (54-64)" };
+  const actMatch = lower.match(/\bact\s*([1-6])\b/);
   if (actMatch) {
     const act = Number(actMatch[1]);
     const actRanges = {
       1: { min: 1, max: 15, label: "Act 1 (1-15)" },
       2: { min: 16, max: 28, label: "Act 2 (16-28)" },
       3: { min: 29, max: 42, label: "Act 3 (29-42)" },
-      4: { min: 43, max: 55, label: "Act 4 (43-55)" },
+      4: { min: 43, max: 53, label: "Act 4 (43-53)" },
+      5: { min: 54, max: 60, label: "Act 5 (54-60)" },
+      6: { min: 61, max: 64, label: "Act 6 (61-64)" },
     };
     return actRanges[act];
   }
-  if (/\binterludes?\b/.test(lower)) return { min: 56, max: 64, label: "Interludes (56-64)" };
+  // Interludes were removed in 1.0; older guides still use them.
+  if (/\binterludes?\b/.test(lower)) return { min: 54, max: 64, label: "Interludes (54-64)" };
   if (/\b(?:mapping|maps)\b/.test(lower)) return { min: 65, max: 84, label: "Mapping (65-84)" };
   if (/\b(?:end[-\s]?game|endgame)\b/.test(lower)) return { min: 85, max: 100, label: "Endgame (85-100)" };
 
@@ -1105,8 +1171,7 @@ function normalizeBuildFile(data, fileName) {
   const range = inferVariantRange(name, data) || extractLevelRange(name, data, fileName);
   const inventory = Array.isArray(data.inventory_slots) ? data.inventory_slots.map(normalizeInventorySlot) : [];
   const skills = Array.isArray(data.skills) ? data.skills.map(normalizeSkill) : [];
-  const skillNames = skills.map(skill => skill.name);
-  const inferred = inferBuildFocus(`${name} ${skillNames.join(" ")} ${inventory.map(i => i.text).join(" ")}`);
+  const inferred = inferBuildFocus(buildFocusText([{ name, skills, inventory }]));
 
   return {
     fileName,
@@ -1223,10 +1288,12 @@ function mapInventoryIdToSlot(id, text = "", name = "") {
   const value = String(id).toLowerCase();
   const itemText = `${name} ${text}`.toLowerCase();
 
-  // Some exported guide files use Weapon2 for an off-set leveling item such as a talisman.
-  // Prefer the item text/name when it clearly identifies a jewelry/flask/charm slot.
-  if (/amulet|talisman/.test(itemText)) return "amulet";
-  if (/ring/.test(itemText)) return "ring";
+  // The game's own slot id is authoritative; item text is only a fallback.
+  const known = value.match(/^(helm|bodyarmour|gloves|boots|amulet|ring|belt|flask|charm)\d*$/)?.[1];
+  if (known) return { helm: "helmet", bodyarmour: "body" }[known] || known;
+  if (/\btalisman\b/.test(itemText)) return "weapon";
+  if (/amulet/.test(itemText)) return "amulet";
+  if (/\bring\b/.test(itemText)) return "ring";
   if (/belt|sash/.test(itemText)) return "belt";
   if (/flask/.test(itemText)) return "flask";
   if (/charm/.test(itemText)) return "charm";
@@ -1260,6 +1327,8 @@ function normalizeSkill(skill) {
 }
 
 function cleanGemName(id) {
+  const known = typeof Poe2GuideData !== "undefined" && Poe2GuideData.gems[String(id).split("/").pop()];
+  if (known) return known;
   return String(id)
     .split("/").pop()
     .replace(/^SkillGem/i, "")
@@ -1273,34 +1342,40 @@ function cleanAscendancyName(id) {
   if (!id) return "Unknown";
   const map = {
     "Ranger1": "Deadeye",
-    "Ranger2": "Pathfinder",
-    "Monk1": "Invoker",
-    "Monk2": "Acolyte of Chayula",
+    "Ranger3": "Pathfinder",
+    "Huntress1": "Amazon",
+    "Huntress2": "Spirit Walker",
+    "Huntress3": "Ritualist",
+    "Monk1": "Martial Artist",
+    "Monk2": "Invoker",
+    "Monk3": "Acolyte of Chayula",
     "Warrior1": "Titan",
     "Warrior2": "Warbringer",
-    "Mercenary1": "Witchhunter",
-    "Mercenary2": "Gemling Legionnaire",
-    "Mercenary3": "Tactician",
+    "Warrior3": "Smith of Kitava",
+    "Mercenary1": "Tactician",
+    "Mercenary2": "Witchhunter",
+    "Mercenary3": "Gemling Legionnaire",
     "Sorceress1": "Stormweaver",
     "Sorceress2": "Chronomancer",
-    "Witch1": "Blood Mage",
-    "Witch2": "Infernalist",
-    "Huntress1": "Amazon",
-    "Huntress2": "Survivalist",
+    "Sorceress3": "Disciple of Varashta",
+    "Witch1": "Infernalist",
+    "Witch2": "Blood Mage",
+    "Witch3": "Lich",
+    "Witch3b": "Abyssal Lich",
     "Shadow1": "Assassin",
-    "Shadow2": "Trickster",
-    "Duelist1": "Slayer",
-    "Duelist2": "Gladiator",
-    "Templar1": "Inquisitor",
-    "Templar2": "Hierophant",
-    "Druid1": "Shaman",
-    "Druid2": "Animist",
+    "Shadow2": "Infiltrator",
+    "Duelist1": "Master at Arms",
+    "Duelist2": "Knight",
+    "Druid1": "Oracle",
+    "Druid2": "Shaman",
   };
   return map[id] || id;
 }
 
 function inferBuildFocus(text, options = {}) {
   const lower = String(text || "").toLowerCase();
+  // "+11% to Cold Resistance" on guide gear does not make this a cold build.
+  const elements = lower.replace(/(?:(?:fire|cold|lightning|chaos)\s*(?:,|\/|&|and)?\s*)+res(?:ist(?:ance)?s?)?\b/g, " ");
 
   const isQuarterstaff = /\b(quarterstaff|quarterstaves|charged staff|storm wave|falling thunder|tempest bell|siphoning strike|whirling assault|flicker strike|rend)\b/i.test(lower) ||
     /quarterstaff strike/i.test(lower) ||
@@ -1317,13 +1392,13 @@ function inferBuildFocus(text, options = {}) {
 
   const isMonk = /\b(monk|invoker|acolyte of chayula)\b/i.test(lower) || isQuarterstaff || isUnarmed;
 
-  const isMelee = isQuarterstaff || isUnarmed || /\b(melee|spear|strike|cleave|slam|boneshatter|sunder|ground slam)\b/i.test(lower);
+  const isMelee = isQuarterstaff || isUnarmed || /\b(melee|spear|strike|cleave|slam|boneshatter|sunder|ground slam|swords?|daggers?|cyclone|eviscerate|whirling blades)\b/i.test(lower);
 
   return {
-    cold: /\b(ice|cold|frost|freeze|chill)\b/i.test(lower),
-    lightning: /\b(lightning|shock|electrocute|conductive)\b/i.test(lower),
-    fire: /\b(fire|ignite|burn|flame|pyro|infernal|sun|flamethrower)\b/i.test(lower),
-    chaos: /\b(chaos|poison|wither|decay|void|forbidden)\b/i.test(lower),
+    cold: /\b(ice|cold|frost|freeze|chill)\b/i.test(elements),
+    lightning: /\b(lightning|shock|electrocute|conductive)\b/i.test(elements),
+    fire: /\b(fire|ignite|burn|flame|pyro|infernal|sun|flamethrower)\b/i.test(elements),
+    chaos: /\b(chaos|poison|wither|decay|void)\b/i.test(elements),
     physical: /\b(physical|bleed|puncture|lacerate|rupture)\b/i.test(lower),
     bow: Boolean(isBow),
     quiver: Boolean(isBow),
@@ -1335,6 +1410,7 @@ function inferBuildFocus(text, options = {}) {
     unarmed: Boolean(isUnarmed),
     quarterstaff: Boolean(isQuarterstaff),
     monk: Boolean(isMonk),
+    talisman: !isQuarterstaff && !isUnarmed && !isCrossbow && !isBow && /\btalismans?\b/i.test(lower),
     spirit: /\b(spirit|reservation|aura)\b/i.test(lower),
   };
 }
@@ -1343,7 +1419,7 @@ function getAllowedSlotsForFocus(focus) {
   if (focus?.unarmed) {
     return ["helmet", "body", "gloves", "boots", "ring", "amulet", "belt"];
   }
-  if (focus?.quarterstaff || focus?.crossbow) {
+  if (focus?.quarterstaff || focus?.crossbow || focus?.talisman) {
     return ["weapon", "helmet", "body", "gloves", "boots", "ring", "amulet", "belt"];
   }
   if (focus?.bow) {
@@ -1352,8 +1428,13 @@ function getAllowedSlotsForFocus(focus) {
   return ["weapon", "offhand", "helmet", "body", "gloves", "boots", "ring", "amulet", "belt"];
 }
 
+// Only weapon-like items say what the build scales; armour and rings list
+// incidental added damage and resistances.
 function buildFocusText(stages) {
-  return stages.map(stage => `${stage.name} ${stage.skills.map(s => s.name).join(" ")} ${stage.inventory.map(i => i.text).join(" ")}`).join(" ");
+  return stages.map(stage => {
+    const weapons = stage.inventory.filter(i => ["weapon", "offhand", "quiver"].includes(i.slot) && !i.priorityOnly);
+    return `${stage.name} ${stage.skills.map(s => s.name).join(" ")} ${weapons.map(i => i.text).join(" ")}`;
+  }).join(" ");
 }
 
 function createImportedProfile(stages) {
@@ -1494,7 +1575,7 @@ function buildImportedRules(stages, pobBuild = null, precomputedFocus = null) {
     rules.unshift({ match: /fire damage to attacks|adds .* fire damage|fire damage|elemental damage with attacks|fire penetration|ignite/i, category: "synergy", points: 17, note: "The imported build utilizes Fire scaling, so fire/elemental damage is highly relevant." });
   }
   if (focus.chaos) {
-    rules.unshift({ match: /chaos damage|adds .* chaos damage|poison|wither|chaos penetration/i, category: "synergy", points: 18, note: "The imported build utilizes Chaos/Poison scaling (Forbidden Rites theme), so chaos modifiers are top priority." });
+    rules.unshift({ match: /chaos damage|adds .* chaos damage|poison|wither|chaos penetration/i, category: "synergy", points: 18, note: "The imported build utilizes Chaos/Poison scaling, so chaos modifiers are top priority." });
   }
   if (focus.physical) {
     rules.unshift({ match: /physical damage|adds .* physical damage|bleed|puncture/i, category: "damage", points: 15, note: "The imported build scales Physical/Bleed damage." });
@@ -1560,7 +1641,7 @@ function summarizeFocus(stages) {
     return acc;
   }, new Set());
   const labelMap = {
-    cold: "Cold/Ice", lightning: "Lightning", fire: "Fire", chaos: "Chaos (0.5.5)", physical: "Physical",
+    cold: "Cold/Ice", lightning: "Lightning", fire: "Fire", chaos: "Chaos", physical: "Physical",
     bow: "Bow", crossbow: "Crossbow", attack: "Attack", spell: "Spell", minion: "Minion", melee: "Melee",
     unarmed: "Unarmed", quarterstaff: "Quarterstaff", spirit: "Spirit"
   };
@@ -1610,9 +1691,10 @@ function renderStageDetails() {
   `;
 }
 
-function findTargetItem(stageData, slot) {
+function findTargetItem(stageData, slot, index = 0) {
   if (!stageData) return null;
-  return stageData.inventory.find(item => item.slot === slot) || null;
+  const targets = stageData.inventory.filter(item => item.slot === slot && !/^weapon2/i.test(item.id || ""));
+  return targets[index] || targets[0] || null;
 }
 
 function loadGuideTargetForSlot() {
@@ -1707,7 +1789,8 @@ function inferSlotFromItem(item) {
   if (/\bboots?\b/.test(itemClass)) return "boots";
   if (/\bhelmets?\b/.test(itemClass)) return "helmet";
   if (/\bbody\s+armou?rs?\b/.test(itemClass)) return "body";
-  if (/\bbows?\b|\bcrossbows?\b|\bstaves\b|\bstaff\b|\bwands?\b|\bsceptres?\b|\bmaces?\b|\bswords?\b|\baxes\b|\bdaggers?\b|\bquarterstaves\b/.test(itemClass)) return "weapon";
+  if (/^weapons?$|\bbows?\b|\bcrossbows?\b|\bstaves\b|\bstaff\b|\bwands?\b|\bsceptres?\b|\bmaces?\b|\bswords?\b|\baxes\b|\bdaggers?\b|\bquarterstaves\b|\bspears?\b|\bflails?\b|\bclaws?\b|\btraps?\b|\btalismans?\b/.test(itemClass)) return "weapon";
+  if (/\bshields?\b|\bbucklers?\b|\btarges?\b|\bfoci\b|\bfocus\b/.test(itemClass)) return "offhand";
 
   // Then use name/base text. Do not let mods like "Charm Slots" override a belt base.
   if (/\blong belt\b|\bbelt\b|\bsash\b/.test(nameAndBase)) return "belt";
@@ -1830,8 +1913,16 @@ function scoreItem(item, profile, slot, stageKey) {
   const stageWeights = profile.stages[stageKey] || {};
   const slotWeights = profile.slotRules[slot] || {};
   const usedLineCategories = new Set();
+  // A weapon's damage lines mean nothing without its base damage, so score the result.
+  const weapon = slot === "weapon" && typeof GuideProgress !== "undefined"
+    ? GuideProgress.weaponScore(item.raw, stageWeights.data, getPlayerLevel(), profile.focus) : null;
+  if (weapon) {
+    scores.damage += weapon.points;
+    hits.push({ line: "Weapon damage", category: "damage", points: weapon.points, note: weapon.note });
+  }
+  const scoredMods = weapon ? item.mods.filter(line => !GuideProgress.isWeaponDamageLine(line)) : item.mods;
 
-  for (const line of item.mods) {
+  for (const line of scoredMods) {
     for (const rule of profile.statRules) {
       if (rule.match.test(line)) {
         // Do not let one mod produce duplicate advice in the same category.
@@ -1884,6 +1975,13 @@ function scoreItem(item, profile, slot, stageKey) {
         if (points < 0) warnings.push(rule.note);
       }
     }
+  }
+
+  for (const line of scoredMods) {
+    const bonus = typeof GuideProgress !== "undefined" ? GuideProgress.guideBonus(line, slot, stageWeights.data) : null;
+    if (!bonus) continue;
+    scores.synergy += bonus.points;
+    hits.push({ line, category: "synergy", points: bonus.points, note: bonus.note });
   }
 
   const mismatch = slotMismatch(item, slot);
@@ -2210,9 +2308,9 @@ function actContextMult(category, playerLevel = 1) {
 function getLevelResistTarget(playerLevel = 1) {
   const lvl = Number(playerLevel) || 1;
   if (lvl <= 15) return { target: 15, minAcceptable: 0, criticalThreshold: -30, stageName: "Act 1", isEndgame: false };
-  if (lvl <= 25) return { target: 25, minAcceptable: 0, criticalThreshold: -20, stageName: "Act 2", isEndgame: false };
-  if (lvl <= 40) return { target: 45, minAcceptable: 20, criticalThreshold: -10, stageName: "Act 3", isEndgame: false };
-  if (lvl <= 64) return { target: 65, minAcceptable: 40, criticalThreshold: 0, stageName: "Cruel / Late Campaign", isEndgame: false };
+  if (lvl <= 28) return { target: 25, minAcceptable: 0, criticalThreshold: -20, stageName: "Act 2", isEndgame: false };
+  if (lvl <= 42) return { target: 50, minAcceptable: 20, criticalThreshold: -10, stageName: "Act 3", isEndgame: false };
+  if (lvl <= 64) return { target: 65, minAcceptable: 40, criticalThreshold: 0, stageName: "Acts 4-6", isEndgame: false };
   return { target: 75, minAcceptable: 60, criticalThreshold: 0, stageName: "Maps / Endgame", isEndgame: true };
 }
 
@@ -2495,6 +2593,11 @@ function buildExportText(report) {
   lines.push("What stats I need next:");
   neededStats.forEach(item => lines.push(`- ${item}`));
   lines.push("");
+  if (report.guideProgress) {
+    lines.push(`Guide checklist (${report.guideProgress.stageLabel}):`);
+    (report.guideProgress.steps.length ? report.guideProgress.steps : ["Everything matches this stage."]).forEach(item => lines.push(`- ${item}`));
+    lines.push("");
+  }
   lines.push("Next upgrades:");
   nextSteps.forEach(item => lines.push(`- ${item}`));
   lines.push("");
@@ -2565,7 +2668,7 @@ function buildSessionData() {
   return {
     version: 32,
     buildKey: buildSelect.value,
-    league: document.getElementById("trade-league")?.value || "poe2/Forbidden Rites",
+    league: document.getElementById("trade-league")?.value || "poe2/Conquerors of Wraeclast",
     startWithWindows: document.getElementById("startupCheckbox")?.checked || false,
     actContext: document.getElementById("actSelect")?.value || "auto",
     slot: slotSelect.value,
@@ -2615,6 +2718,10 @@ function deserializeProfile(raw) {
   if (!raw) return null;
   try {
     const p = JSON.parse(JSON.stringify(raw));
+    const allStages = [...(p.importedStages || []), ...Object.values(p.stages || {}).map(stage => stage?.data)];
+    for (const item of allStages.flatMap(stage => stage?.inventory || [])) {
+      if (item.raw) item.slot = mapInventoryIdToSlot(item.id, item.text, item.name);
+    }
     if (Array.isArray(p.statRules)) {
       p.statRules = p.statRules.map(r => ({
         ...r,
@@ -2665,6 +2772,7 @@ function loadSession() {
     handleMobalyticsImport({ skipSave: true });
   }
 
+  renderBuildOptions(); // the saved build must be in the list before it can be selected
   if (data.buildKey && BUILD_PROFILES[data.buildKey]) buildSelect.value = data.buildKey;
   updateSlotsAndStages();
   if (data.slot) slotSelect.value = data.slot;
@@ -2682,6 +2790,20 @@ function loadSession() {
   renderStageDetails();
   refreshEquipmentFromPaste({ runReport: true, silent: true });
   setExportStatus("Session loaded.", "good");
+  return repairOldImports(data);
+}
+
+/** Re-imports builds saved by versions that dropped guide stages or PoB stats. */
+async function repairOldImports(data) {
+  const guide = data.buildKey === "mobalyticsBuild" ? data.importedProfile : null;
+  if (guide && (guide.importedStages || []).length <= 1 && FETCHED_GUIDE_TEXT.test(data.mobalyticsGuideText || "")) {
+    await handleMobalyticsImport();
+  }
+  const pob = data.pobbBuild;
+  // Only when the gear box still holds exactly what that import put there.
+  if (pob?.exportCode && pobbInput?.value && (pob.importVersion || 1) < POB_IMPORT_VERSION && data.fullGearText === pob.equippedGearText) {
+    await handlePobbImport();
+  }
 }
 
 function round1(value) {
@@ -2878,7 +3000,7 @@ function analyzeBuildHealth() {
       const score = entry?.scored.total ?? null;
       const levelProblem = entry?.scored.item.requiredLevel && entry.scored.item.requiredLevel > playerLevel;
       const attrProblem = entry?.scored.attributeProblem || null;
-      rows.push({ slot, displaySlot: `${label(slot)} ${i + 1}`, entry, score, guideTarget: findTargetItem(stage?.data, slot), levelProblem, attrProblem, reqProblem: levelProblem || attrProblem });
+      rows.push({ slot, displaySlot: `${label(slot)} ${i + 1}`, entry, score, guideTarget: findTargetItem(stage?.data, slot, i), levelProblem, attrProblem, reqProblem: levelProblem || attrProblem });
     }
   }
 
@@ -2912,9 +3034,22 @@ function analyzeBuildHealth() {
   const gearTotals = aggregateGearTotals(equippedRows.map(row => row.entry));
   const neededStats = buildNeededStats({ rows, equippedRows, futureRows, gearTotals, requirementProblems, profile, stageKey, playerLevel, playerAttrs });
   const shoppingList = buildShoppingList(profile, stageKey, rows, playerLevel);
+  for (const group of shoppingList) {
+    const wanted = GuideProgress.stageTargets(stage?.data).filter(t => t.slot === group.slot && !t.secondSet);
+    const items = [...new Set(wanted.flatMap(t => (t.unique ? [t.name] : t.stats)))];
+    if (items.length) group.items = items;
+  }
   const resistanceGaps = buildResistanceGapReport(window.currentPobbBuild, playerLevel);
   const fixSlots = buildFixSlotsReport(window.currentPobbBuild, rows, playerLevel, profile);
   const pobbWarnings = pobbWarningsForReport(window.currentPobbBuild, playerLevel);
+  const guideProgress = typeof GuideProgress !== "undefined" ? GuideProgress.build({
+    profile,
+    stageKey,
+    playerLevel,
+    equipped: rows.filter(row => row.entry).map(row => ({ slot: row.slot, item: row.entry.scored.item })),
+    pobBuild: window.currentPobbBuild,
+    slotLabel: label,
+  }) : null;
   const nextSteps = [...pobbWarnings.slice(0, 2), ...buildNextSteps(rows, equippedRows, futureRows, requirementProblems, missing, profile, stageKey, playerLevel, playerAttrs)].slice(0, 6);
 
   // Authoritative Recommendation Engine 4-Decisions pipeline & 5-dimension evaluation
@@ -2935,11 +3070,16 @@ function analyzeBuildHealth() {
     for (const row of rows) {
       if (row.entry?.scored?.item) {
         row.dimensions = recEngine.evaluateItemDimensions(row.entry.scored.item, row.slot, decisions.context);
+        const check = guideProgress?.gear.find(t => t.slot === row.slot && t.itemName === row.entry.scored.item.name);
+        if (check) {
+          row.guideTarget = { ...row.guideTarget, name: check.name };
+          if (check.status === "open" && row.dimensions.replaceUrgency === "Locked In") row.dimensions.replaceUrgency = "Serviceable";
+        }
       }
     }
   }
 
-  window.lastHealthReport = { profile, stage, playerLevel, playerAttrs, rows, equippedRows, futureRows, missing, levelProblems, attributeProblems, requirementProblems, pobbWarnings, weak, buildEnablingNotes, nextSteps, neededStats, gearTotals, resistanceGaps, fixSlots, shoppingList, decisions, count: items.length, equippedCount: equippedRows.length, futureCount: futureRows.length };
+  window.lastHealthReport = { guideProgress, profile, stage, playerLevel, playerAttrs, rows, equippedRows, futureRows, missing, levelProblems, attributeProblems, requirementProblems, pobbWarnings, weak, buildEnablingNotes, nextSteps, neededStats, gearTotals, resistanceGaps, fixSlots, shoppingList, decisions, count: items.length, equippedCount: equippedRows.length, futureCount: futureRows.length };
 
   healthResults.classList.remove("hidden");
   healthResults.innerHTML = renderHealthReport(window.lastHealthReport);
@@ -3325,7 +3465,45 @@ function renderFourDecisionsCard(decisions) {
   `;
 }
 
-function renderHealthReport({ profile, stage, playerLevel, playerAttrs, rows, missing, levelProblems, attributeProblems, requirementProblems, pobbWarnings = [], weak, buildEnablingNotes = [], nextSteps, neededStats = [], gearTotals = {}, resistanceGaps = [], fixSlots = [], shoppingList = [], decisions = null, count, equippedCount = 0, futureCount = 0 }) {
+function renderGuideProgress(guide) {
+  if (!guide) return "";
+  const marks = { met: ["✓", "good"], low: ["↑", "warn"], missing: ["✗", "bad"] };
+  const mark = state => `<span style="color: var(--${marks[state][1]});">${marks[state][0]}</span>`;
+  const status = { done: "Matches guide", open: "Needs work", empty: "Empty", later: "Later" };
+  const skillStatus = { done: "Matches guide", open: "Change supports", missing: "Not found", later: "Later" };
+  const gearRows = guide.gear.map(t => `<tr>
+    <td>${escapeHtml(label(t.slot))}</td>
+    <td>${escapeHtml(t.itemName || "—")}</td>
+    <td>${escapeHtml(t.name)}${t.level > 1 ? ` <span class="muted">(level ${t.level})</span>` : ""}</td>
+    <td>${t.checks.map(c => `${mark(c.state)} ${escapeHtml(c.text)}${c.state === "low" ? ` <span class="muted">(yours: ${c.have})</span>` : ""}`).join("<br>") || "—"}</td>
+    <td>${escapeHtml(t.status === "later" ? `At level ${t.level}` : t.status === "done" && t.olderBase ? "Better base available" : status[t.status])}</td>
+  </tr>`).join("");
+  const skillRows = guide.skills.map(s => `<tr>
+    <td>${escapeHtml(s.name)}</td>
+    <td>${s.supports.map(x => `${mark(x.state)} ${escapeHtml(x.name)}${x.state === "low" ? ` <span class="muted">(yours: ${escapeHtml(x.have)})</span>` : ""}`).join("<br>") || "—"}</td>
+    <td>${escapeHtml(s.otherSupports.join(", ") || "—")}</td>
+    <td>${escapeHtml(s.state === "later" ? `At level ${s.level}` : skillStatus[s.state])}</td>
+  </tr>`).join("");
+  const p = guide.passives;
+  const next = guide.next;
+  return `<article class="panel health-card" style="margin-top: 16px;">
+    <h3>Guide checklist: ${escapeHtml(guide.stageLabel)}</h3>
+    <p class="mini-note">Your character compared with what the guide lists for this stage. Any elemental resistance or attribute counts, and so does any added damage type outside the weapon slot.</p>
+    <h4>Do next</h4>
+    ${renderList(guide.steps.slice(0, 6), "warn", "You match everything the guide lists for this stage.")}
+    ${gearRows ? `<h4>Gear</h4><table class="slot-table"><thead><tr><th>Slot</th><th>Yours</th><th>Guide item</th><th>Guide stats</th><th>Status</th></tr></thead><tbody>${gearRows}</tbody></table>` : ""}
+    ${skillRows ? `<h4>Skills</h4><table class="slot-table"><thead><tr><th>Skill</th><th>Guide supports</th><th>Your other supports</th><th>Status</th></tr></thead><tbody>${skillRows}</tbody></table>
+    ${guide.extraSkills.length ? `<p class="mini-note">You also use: ${escapeHtml(guide.extraSkills.join(", "))}. The guide does not list these for this stage.</p>` : ""}` : `<p class="mini-note">Import your PoB or poe.ninja code to compare skills and passives.</p>`}
+    ${p ? `<h4>Passives</h4><p class="mini-note">You have ${p.have} of the ${p.total} passives the guide takes by the end of this stage.${p.missingMajor.length ? ` Notables still to take: ${escapeHtml(p.missingMajor.join(", "))}.` : ""}${p.extraCount ? ` ${p.extraCount} of your passives are not in this or any later stage${p.extraMajor.length ? ` (including ${escapeHtml(p.extraMajor.join(", "))})` : ""}.` : ""}</p>` : ""}
+    ${next ? `<h4>Coming up: ${escapeHtml(next.label)}</h4><ul>
+      ${next.newSkills.length ? `<li>New skills: ${escapeHtml(next.newSkills.join(", "))}</li>` : ""}
+      ${next.newPassives.length ? `<li>New notables: ${escapeHtml(next.newPassives.join(", "))}</li>` : ""}
+      ${next.gear.map(t => `<li>${escapeHtml(label(t.slot))}${t.secondSet ? " (second weapon set)" : ""}: ${escapeHtml(t.name)}${t.level > 1 ? ` (level ${t.level})` : ""}${t.stats.length ? `: ${escapeHtml(t.stats.join(", "))}` : ""}</li>`).join("")}
+    </ul>` : ""}
+  </article>`;
+}
+
+function renderHealthReport({ guideProgress = null, profile, stage, playerLevel, playerAttrs, rows, missing, levelProblems, attributeProblems, requirementProblems, pobbWarnings = [], weak, buildEnablingNotes = [], nextSteps, neededStats = [], gearTotals = {}, resistanceGaps = [], fixSlots = [], shoppingList = [], decisions = null, count, equippedCount = 0, futureCount = 0 }) {
   const stageLabel = stage?.label || stageSelect.value;
   const rowHtml = rows.map(row => {
     const name = row.entry?.scored.item.name || "—";
@@ -3341,6 +3519,8 @@ function renderHealthReport({ profile, stage, playerLevel, playerAttrs, rows, mi
 
   return `
     <div class="muted-box"><strong>Build health report</strong><br>${count} item(s) parsed — ${equippedCount} counted as currently equippable, ${futureCount} treated as future/blocked. Build: ${escapeHtml(profile.name)}. Stage: ${escapeHtml(stageLabel)}. Player level: ${playerLevel}. Attributes: ${playerAttrs.str} Str / ${playerAttrs.dex} Dex / ${playerAttrs.int} Int.</div>
+    ${renderGuideProgress(guideProgress)}
+    ${!guideProgress && profile.imported ? `<article class="panel health-card" style="margin-top: 16px;"><h3>No guide gear in this stage</h3><p class="mini-note">This build was imported without the guide's items, skills or passives, so the advice below is general. Use Import URL on the Mobalytics page, or import the .build files.</p></article>` : ""}
     ${renderFourDecisionsCard(decisions)}
     ${window.currentPobbBuild ? `<article class="panel health-card" style="margin-top: 16px;"><h3>pobb.in current build</h3>${renderPobbMiniCard(window.currentPobbBuild)}</article>` : ""}
     ${buildEnablingNotes.length ? `<article class="panel health-card" style="margin-top: 16px;"><h3>Build-enabling gear</h3><p class="mini-note">These items carry a mechanic (granted skill, reservation waiver, status immunity, etc.) instead of a plain stat roll. Don't judge them by raw score alone.</p>${renderList(buildEnablingNotes, "warn", "None detected.")}</article>` : ""}
@@ -3486,11 +3666,12 @@ function renderPobbMiniCard(build) {
     <p class="subtitle small"><strong>${escapeHtml(build?.name || "pobb.in imported build")}</strong></p>
     <div class="totals-grid">
       <div class="total-pill"><span>Life / ES / eHP</span><strong>${escapeHtml(stats.life ?? "—")} / ${escapeHtml(stats.es ?? "—")} / ${escapeHtml(stats.eHP ?? "—")}</strong></div>
-      <div class="total-pill"><span>DPS / Hit</span><strong>${escapeHtml(stats.dps ?? "—")} / ${escapeHtml(stats.hitChance ?? "—")}%</strong></div>
+      <div class="total-pill"><span>DPS / Hit</span><strong>${escapeHtml(stats.dps ?? "—")} / ${escapeHtml(stats.hitChance ?? stats.pobHitChance ?? "—")}%</strong></div>
       <div class="total-pill"><span>Resists</span><strong>F ${escapeHtml(r.fire ?? "—")}% / C ${escapeHtml(r.cold ?? "—")}% / L ${escapeHtml(r.lightning ?? "—")}% / Ch ${escapeHtml(r.chaos ?? "—")}%</strong></div>
       <div class="total-pill"><span>Attributes</span><strong>Str ${escapeHtml(stats.str ?? "—")} / Dex ${escapeHtml(stats.dex ?? "—")} / Int ${escapeHtml(stats.int ?? "—")}</strong></div>
       <div class="total-pill"><span>Spirit</span><strong>${escapeHtml(stats.spirit ?? "—")}</strong></div>
     </div>
+    ${(stats.pobNotes || []).map(note => `<p class="mini-note">${escapeHtml(note)}</p>`).join("")}
     <p class="mini-note"><strong>Gear:</strong> ${escapeHtml(gear || "not found")}</p>
     ${build?.equippedGearText ? `<p class="mini-note good-text"><strong>Equipped gear loaded:</strong> full PoB item text is now in the gear set box and will be used for overlay comparisons.</p>` : `<p class="mini-note warn-text"><strong>Equipped affixes not loaded:</strong> using gear names only until the PoB export can be decoded.</p>`}
     <p class="mini-note"><strong>Gems:</strong> ${escapeHtml(gems || "not found")}</p>

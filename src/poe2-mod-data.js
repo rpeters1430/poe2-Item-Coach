@@ -4,8 +4,8 @@
  * Loaded as <script> in overlay.html / settings.html (sets window.POE2_MOD_DATA),
  * and require()'d in Node.js for tests / the fetch script.
  *
- * Life mod tiers: VERIFIED from poe2db.tw/us/Life (2026-06-25).
- * Resistance/speed/damage tiers: calibrated estimates for PoE2 0.2.x.
+ * Life mod tiers: VERIFIED from poe2db.tw/us/Life (2026-12-12, PoE2 1.0).
+ * Resistance/speed/damage tiers: calibrated estimates, not verified for 1.0.
  * Run `npm run fetch-mods` to update all tiers from poe2db.tw.
  */
 "use strict";
@@ -13,7 +13,7 @@
 /* eslint-disable no-unused-vars */
 const POE2_MOD_DATA = {
   version: "1.2.0",
-  fetched: "2026-09-04T23:50:11.549Z",
+  fetched: "2026-12-13T04:20:32.232Z",
   source: "poe2db.tw (life verified; other mods calibrated estimates)",
   note: "Run `npm run fetch-mods` to update from poe2db.tw stat pages",
 
@@ -39,8 +39,8 @@ const POE2_MOD_DATA = {
       ],
       metaBonus: 0.20,
     },
-    forbiddenRitesChaos: {
-      label: "Forbidden Rites / Chaos",
+    chaosDamage: {
+      label: "Chaos / Poison",
       topMods: [
         /chaos damage|adds .* chaos damage/i,
         /wither|poison/i,
@@ -80,7 +80,7 @@ const POE2_MOD_DATA = {
     },
 
     // ── LIFE ─────────────────────────────────────────────────────────────
-    // VERIFIED from poe2db.tw/us/Life (2026-06-25)
+    // VERIFIED from poe2db.tw/us/Life (2026-12-12, PoE2 1.0)
     // Slots with weight ≥ 1: body, shield, helmet, gloves, boots, belt, amulet, ring
     // (Higher tiers progressively restrict to fewer slots)
     {
@@ -89,15 +89,15 @@ const POE2_MOD_DATA = {
       category: "defense",
       pattern: /^\+(\d+) to maximum Life$/i,
       tiers: [
-        { tier:  1, ilvl: 80, min: 200, max: 214, name: "Prime" },
-        { tier:  2, ilvl: 75, min: 190, max: 199, name: "Rapturous" },
-        { tier:  3, ilvl: 70, min: 175, max: 189, name: "Vigorous" },
-        { tier:  4, ilvl: 65, min: 150, max: 174, name: "Fecund" },
-        { tier:  5, ilvl: 60, min: 120, max: 149, name: "Athlete's" },
-        { tier:  6, ilvl: 54, min: 100, max: 119, name: "Virile" },
-        { tier:  7, ilvl: 46, min:  85, max:  99, name: "Rotund" },
-        { tier:  8, ilvl: 38, min:  70, max:  84, name: "Robust" },
-        { tier:  9, ilvl: 33, min:  60, max:  69, name: "Stout" },
+        { tier:  1, ilvl: 80, min: 225, max: 250, name: "Prime" },
+        { tier:  2, ilvl: 75, min: 200, max: 224, name: "Rapturous" },
+        { tier:  3, ilvl: 70, min: 180, max: 199, name: "Vigorous" },
+        { tier:  4, ilvl: 65, min: 160, max: 179, name: "Fecund" },
+        { tier:  5, ilvl: 60, min: 140, max: 159, name: "Athlete's" },
+        { tier:  6, ilvl: 54, min: 120, max: 139, name: "Virile" },
+        { tier:  7, ilvl: 46, min: 100, max: 119, name: "Rotund" },
+        { tier:  8, ilvl: 38, min:  80, max:  99, name: "Robust" },
+        { tier:  9, ilvl: 33, min:  60, max:  79, name: "Stout" },
         { tier: 10, ilvl: 24, min:  40, max:  59, name: "Stalwart" },
         { tier: 11, ilvl: 16, min:  30, max:  39, name: "Sanguine" },
         { tier: 12, ilvl:  6, min:  20, max:  29, name: "Healthy" },

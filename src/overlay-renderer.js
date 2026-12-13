@@ -212,7 +212,7 @@ function getResistWarning(scored, resistances, playerLevel = 1) {
     }
     return null;
   } else {
-    // Mid Campaign (Level 26–64, Act 3 to Cruel):
+    // Mid Campaign (Level 26–64, Acts 3-6):
     const target = lvl <= 40 ? 45 : 65;
     const belowTarget = [];
     if (fire < 0) belowTarget.push({ name: "Fire", val: fire });
@@ -250,7 +250,16 @@ function scoreItem(item, profile, slot, stageKey) {
   const hasBloodMagic = keystones.some(k => /blood magic/i.test(k));
   const hasPreciseTechnique = keystones.some(k => /precise technique/i.test(k));
 
+  // A weapon's damage lines mean nothing without its base damage, so score the result.
+  const weapon = slot === "weapon" && typeof GuideProgress !== "undefined"
+    ? GuideProgress.weaponScore(item.raw, sw.data, currentSession.playerLevel, profile.focus) : null;
+  if (weapon) {
+    scores.damage += weapon.points;
+    hits.push({ line: "Weapon damage", category: "damage", points: weapon.points, note: weapon.note, ruleIndex: -1, tierInfo: null });
+  }
+
   for (const line of item.mods) {
+    if (weapon && GuideProgress.isWeaponDamageLine(line)) continue;
     for (let i = 0; i < rules.length; i++) {
       const rule = rules[i];
       if (!rule.match.test(line)) continue;
@@ -302,6 +311,11 @@ function scoreItem(item, profile, slot, stageKey) {
       scores[rule.category] += pts;
       hits.push({ line, category:rule.category, points:pts, note:overrideNote, ruleIndex: i, tierInfo });
       if (pts < 0) warnings.push(overrideNote);
+    }
+    const bonus = typeof GuideProgress !== "undefined" ? GuideProgress.guideBonus(line, slot, sw.data) : null;
+    if (bonus) {
+      scores.synergy += bonus.points;
+      hits.push({ line, category: "synergy", points: bonus.points, note: bonus.note, ruleIndex: -1, tierInfo: null });
     }
   }
   return { item, scores, total:Object.values(scores).reduce((a,b)=>a+b,0), hits, warnings };
@@ -375,7 +389,7 @@ function analyzeSoulCore(item, profile = {}, session = {}) {
   const res = session.resistances || {};
   const lvl = Number(session.playerLevel) || 1;
   const isEndgame = lvl >= 65;
-  const target = isEndgame ? 75 : lvl <= 20 ? 25 : lvl <= 35 ? 40 : 55;
+  const target = RecommendationEngine.getStageBaseline(lvl).resistTarget;
   const underTarget = (Number(res.fire) || 0) < target || (Number(res.cold) || 0) < target || (Number(res.lightning) || 0) < target;
 
   let weaponFit = "neutral";
@@ -411,7 +425,7 @@ function analyzeSoulCore(item, profile = {}, session = {}) {
       : "Recommended: Socket in Armour for added defensive padding during campaign.";
   } else {
     recTone = "warn";
-    recText = "Secondary value for current build. Keep for 3-to-1 vendor reforge (0.5.5) or extract via Desecration.";
+    recText = "Secondary value for current build. Keep for 3-to-1 reforging at the Forgemaster's Workbench or extract via Desecration.";
   }
 
   return {
@@ -456,17 +470,17 @@ function getVerdict(scored, playerLevel, compDelta) {
 
   if (slot === "ultimatum") {
     if (item.ultimatumReward) {
-      return { tone: "good", label: "Trial of Chaos Wager", opinion: `Reward: ${item.ultimatumReward}. 0.5.5 Trial has 30 rooms (currency & cores only).` };
+      return { tone: "good", label: "Trial of Chaos Wager", opinion: `Reward: ${item.ultimatumReward}. Make sure the build can survive the escalating modifiers.` };
     }
-    return { tone: "warn", label: "Inscribed Ultimatum", opinion: "Examine wager risk against potential currency and soul core returns (0.5.5 Trial of Chaos)." };
+    return { tone: "warn", label: "Inscribed Ultimatum", opinion: "Examine wager risk against potential currency and soul core returns." };
   }
 
   if (slot === "tablet") {
-    return { tone: "good", label: "Stackable Tablet", opinion: "Stack with multiple tablets in the Map Device (0.5.5 Ritual overhaul) to boost altars & wisps." };
+    return { tone: "good", label: "Stackable Tablet", opinion: "Stack with multiple tablets in the Map Device to boost altars & wisps." };
   }
 
   if (slot === "rune") {
-    return { tone: "good", label: "Runesmithing Rune", opinion: "Use at the Runesmith to craft onto equipment sockets (Runes of Aldur now core in 0.5.5)." };
+    return { tone: "good", label: "Runesmithing Rune", opinion: "Use at the Runesmith to craft onto equipment sockets." };
   }
 
   const unmet = [];
@@ -518,7 +532,10 @@ function getConfidence(scored, savedItem, compDelta) {
   const damageTrade = (copiedDamage > equippedDamage && copiedResist < equippedResist) ||
                      (copiedDamage < equippedDamage && copiedResist > equippedResist);
 
-  if (damageTrade || (absDelta >= 5 && absDelta <= 15)) {
+  if (!damageTrade && absDelta >= 5) {
+    return { level: "Medium", text: "Both items fully parsed, moderate score gap." };
+  }
+  if (damageTrade) {
     return { level: "Medium", text: "Item trades damage for resistance. Try in-game." };
   }
 
@@ -949,7 +966,7 @@ function renderCoach(scored, compDelta, savedItem) {
     const lightVal = Number(r.lightning) || 0;
 
     const isEndgame = lvl >= 65;
-    const target = isEndgame ? 75 : lvl <= 20 ? 25 : lvl <= 35 ? 40 : 55;
+    const target = RecommendationEngine.getStageBaseline(lvl).resistTarget;
     const targetLabel = isEndgame ? "to cap" : `to target (${target}%)`;
 
     const fireGap = target - fireVal;
@@ -1139,7 +1156,7 @@ function renderCoach(scored, compDelta, savedItem) {
     }
   }
 
-  // Special Item Section (0.5.5 Soul Cores, Runes, Tablets, Waystones, Ultimatums)
+  // Special Item Section (Soul Cores, Runes, Tablets, Waystones, Ultimatums)
   const specialSection = document.getElementById("special-item-section");
   const specialTitle   = document.getElementById("special-item-title");
   const specialContent = document.getElementById("special-item-content");
@@ -1171,12 +1188,12 @@ function renderCoach(scored, compDelta, savedItem) {
         contentHtml += `<div style="color:var(--good); font-size:11px;">✓ No lethal reflect, no-regen, or -max-resist modifiers found. Safe to run.</div>`;
       }
       if (scored.item.waystoneTier) {
-        contentHtml += `<div style="margin-top:6px; color:var(--poe-muted); font-size:10px;">Waystone Tier: <strong>${esc(scored.item.waystoneTier)}</strong> · Delirium & Ritual Tablet compatible (0.5.5).</div>`;
+        contentHtml += `<div style="margin-top:6px; color:var(--poe-muted); font-size:10px;">Waystone Tier: <strong>${esc(scored.item.waystoneTier)}</strong> · Delirium & Ritual Tablet compatible.</div>`;
       }
       specialContent.innerHTML = contentHtml;
     } else if (slot === "soul_core") {
       const sc = analyzeSoulCore(scored.item, activeProfile, currentSession);
-      specialTitle.innerHTML = `<span style="color:var(--poe-gold-bright);">🔮 SOUL CORE COACHING (0.5.5 TRIAL OF CHAOS)</span>`;
+      specialTitle.innerHTML = `<span style="color:var(--poe-gold-bright);">🔮 SOUL CORE COACHING</span>`;
       let html = `<div style="margin-bottom:6px; font-weight:600; color:${sc.verdict.tone === "good" ? "var(--good)" : "var(--warn)"}; font-size:11.5px;">${esc(sc.recommendation)}</div>`;
       if (sc.weaponBonus) {
         html += `<div style="padding:2px 0;"><span style="color:var(--poe-gold); font-weight:600;">⚔️ Weapon:</span> <span>${esc(sc.weaponBonus)}</span></div>`;
@@ -1184,12 +1201,12 @@ function renderCoach(scored, compDelta, savedItem) {
       if (sc.armourBonus) {
         html += `<div style="padding:2px 0;"><span style="color:var(--poe-gold); font-weight:600;">🛡️ Armour:</span> <span>${esc(sc.armourBonus)}</span></div>`;
       }
-      html += `<div style="margin-top:6px; color:var(--poe-muted); font-size:10px;">0.5.5 Overhaul: Trial of Chaos drops cores across all 30 rooms. Vendor 3-to-1 reforging can upgrade tiers up to T4, or extract via Desecration.</div>`;
+      html += `<div style="margin-top:6px; color:var(--poe-muted); font-size:10px;">Combine spare cores 3-to-1 at the Forgemaster's Workbench (the Reforging Bench before 1.0).</div>`;
       specialContent.innerHTML = html;
     } else if (slot === "tablet") {
-      specialTitle.innerHTML = `<span style="color:var(--poe-gold-bright);">📜 RITUAL / PRECURSOR TABLET (0.5.5 STACKING)</span>`;
+      specialTitle.innerHTML = `<span style="color:var(--poe-gold-bright);">📜 RITUAL / PRECURSOR TABLET</span>`;
       let html = `<div style="margin-bottom:4px; color:var(--good); font-weight:600; font-size:11.5px;">Map Device Stackable:</div>`;
-      html += `<div style="color:var(--poe-text); font-size:11px;">In update 0.5.5, multiple Ritual Tablets can be slotted simultaneously into the Map Device to stack Altars, increase Azmeri Wisp density, and access Sacred Blooms.</div>`;
+      html += `<div style="color:var(--poe-text); font-size:11px;">Multiple Ritual Tablets can be slotted simultaneously into the Map Device to stack Altars, increase Azmeri Wisp density, and access Sacred Blooms.</div>`;
       if (scored.item.explicits?.length) {
         html += `<div style="margin-top:6px; color:var(--poe-gold); font-size:10.5px; font-weight:600;">Tablet Effects:</div>`;
         scored.item.explicits.forEach(e => {
@@ -1198,7 +1215,7 @@ function renderCoach(scored, compDelta, savedItem) {
       }
       specialContent.innerHTML = html;
     } else if (slot === "ultimatum") {
-      specialTitle.innerHTML = `<span style="color:var(--poe-gold-bright);">⚖️ INSCRIBED ULTIMATUM (0.5.5 TRIAL OF CHAOS)</span>`;
+      specialTitle.innerHTML = `<span style="color:var(--poe-gold-bright);">⚖️ INSCRIBED ULTIMATUM</span>`;
       let html = "";
       if (scored.item.ultimatumReq) {
         html += `<div style="font-size:11.5px;"><span style="color:var(--warn); font-weight:600;">Wager Cost:</span> ${esc(scored.item.ultimatumReq)}</div>`;
@@ -1206,12 +1223,12 @@ function renderCoach(scored, compDelta, savedItem) {
       if (scored.item.ultimatumReward) {
         html += `<div style="margin-top:2px; font-size:11.5px;"><span style="color:var(--good); font-weight:600;">Reward:</span> ${esc(scored.item.ultimatumReward)}</div>`;
       }
-      html += `<div style="margin-top:6px; color:var(--poe-muted); font-size:10px;">0.5.5 Overhaul: Complete up to 30 trial rooms. Exclusively rewards currency and Soul Cores. Ensure build can survive escalating wager modifiers.</div>`;
+      html += `<div style="margin-top:6px; color:var(--poe-muted); font-size:10px;">Ensure build can survive escalating wager modifiers.</div>`;
       specialContent.innerHTML = html;
     } else if (slot === "rune") {
-      specialTitle.innerHTML = `<span style="color:var(--poe-gold-bright);">🔨 RUNESMITHING SOCKET ADVICE (0.5.5)</span>`;
+      specialTitle.innerHTML = `<span style="color:var(--poe-gold-bright);">🔨 RUNESMITHING SOCKET ADVICE</span>`;
       const sb = scored.item.socketBonuses || {};
-      let html = `<div style="margin-bottom:4px; color:var(--poe-text); font-size:11px;">Socket into equipment at the Runesmith. Runes of Aldur now drop in core tables.</div>`;
+      let html = `<div style="margin-bottom:4px; color:var(--poe-text); font-size:11px;">Socket into equipment at the Runesmith. Many runes were rebalanced in 1.0, so trust the copied text over older guides.</div>`;
       Object.entries(sb).forEach(([k, v]) => {
         html += `<div style="padding:1px 0; font-size:11px;"><span style="color:var(--poe-gold); text-transform:capitalize; font-weight:600;">${esc(k)}:</span> ${esc(v)}</div>`;
       });
@@ -1297,7 +1314,7 @@ function renderCoach(scored, compDelta, savedItem) {
       }
       if (cp.openSuffixes > 0) {
         const lvl = Number(currentSession.playerLevel) || 1;
-        const target = lvl >= 65 ? 75 : lvl <= 20 ? 25 : lvl <= 35 ? 40 : 55;
+        const target = RecommendationEngine.getStageBaseline(lvl).resistTarget;
         const resistances = ["fire", "cold", "lightning"].filter(res => {
           const val = currentSession.resistances ? Number(currentSession.resistances[res]) || 0 : target;
           return val < target;
@@ -1467,7 +1484,7 @@ function actContextMult(category) {
 }
 
 let activeProfile   = DEFAULT_PROFILES.genericAttack;
-let currentSession  = { playerLevel:1, playerStr:0, playerDex:0, playerInt:0, actContext:"auto", league:"poe2/Forbidden Rites" };
+let currentSession  = { playerLevel:1, playerStr:0, playerDex:0, playerInt:0, actContext:"auto", league:"poe2/Conquerors of Wraeclast" };
 let savedGearMap    = {};
 let savedFullSession= null;
 let lastItem        = null;
@@ -1610,13 +1627,14 @@ async function fetchUniquePrice(item) {
   if (!itemName) return;
 
   const typeMap = {
-    weapon: "UniqueWeapon", body: "UniqueArmour", helmet: "UniqueArmour",
-    gloves: "UniqueArmour", boots: "UniqueArmour", amulet: "UniqueAccessory",
-    ring: "UniqueAccessory", belt: "UniqueAccessory", quiver: "UniqueAccessory",
-    flask: "UniqueFlask",
+    weapon: "UniqueWeapons", body: "UniqueArmours", helmet: "UniqueArmours",
+    gloves: "UniqueArmours", boots: "UniqueArmours", offhand: "UniqueArmours",
+    quiver: "UniqueArmours", amulet: "UniqueAccessories", ring: "UniqueAccessories",
+    belt: "UniqueAccessories", flask: "UniqueFlasks", charm: "UniqueCharms",
+    jewel: "UniqueJewels", tablet: "UniqueTablets",
   };
-  const type = typeMap[item.slot] || "UniqueAccessory";
-  const league = (currentSession.league || "Forbidden Rites").replace(/^poe2\//, "");
+  const type = typeMap[item.slot] || "UniqueAccessories";
+  const league = (currentSession.league || "Conquerors of Wraeclast").replace(/^poe2\//, "");
 
   try {
     const result = await window.poe2Coach.getPrices({ type, league });
@@ -1625,9 +1643,9 @@ async function fetchUniquePrice(item) {
     if (!entry) return;
     const label = entry.divine && entry.divine >= 1
       ? `${entry.divine} div`
-      : `${entry.chaos}c`;
+      : `${entry.exalted} ex`;
     pb.textContent = `poe.ninja: ${label}`;
-    pb.title = `${entry.name} · ${entry.chaos} chaos · ${entry.divine ?? "—"} div · League: ${league}`;
+    pb.title = `${entry.name} · ${entry.exalted ?? "—"} exalted · ${entry.chaos ?? "—"} chaos · ${entry.divine ?? "—"} div · League: ${league}`;
     pb.style.display = "inline-flex";
   } catch { /* price fetch failed silently */ }
 }
@@ -1650,11 +1668,11 @@ function renderPriceResult(result) {
   if (result.rarity === "unique") {
     if (result.ok && result.price != null) {
       const divLine = result.divine != null
-        ? ` <span class="tr-curr" style="color:var(--poe-muted);">/ ~${result.divine.toFixed(1)} divine</span>` : "";
+        ? ` <span class="tr-curr" style="color:var(--poe-muted);">/ ~${result.divine.toFixed(2)} divine</span>` : "";
       return `
         <div class="tr-item-name" style="color:var(--poe-unique); font-weight:bold;">${esc(result.name)}</div>
-        <div class="tr-price-main" style="font-size:18px; font-weight:bold; color:var(--poe-gold-bright); margin:4px 0;">${Math.round(result.price)}<span class="tr-curr" style="color:var(--poe-muted); font-size:11px;"> chaos</span>${divLine}</div>
-        <div class="tr-source" style="font-size:10px; color:var(--poe-muted);">poe.ninja · 30-day median</div>`;
+        <div class="tr-price-main" style="font-size:18px; font-weight:bold; color:var(--poe-gold-bright); margin:4px 0;">${Math.round(result.price)}<span class="tr-curr" style="color:var(--poe-muted); font-size:11px;"> exalted</span>${divLine}</div>
+        <div class="tr-source" style="font-size:10px; color:var(--poe-muted);">poe.ninja · current listings</div>`;
     }
     return `<div class="tr-no-data" style="color:var(--poe-muted);">No poe.ninja listing for "${esc(result.name || "this item")}".</div>`;
   }
@@ -1692,7 +1710,7 @@ async function fetchAndShowTradeValueForItem(item, slot, isEquipped = false) {
   summary.innerHTML = `<div class="tr-loading" style="color:var(--poe-muted);">Fetching trade data for ${label}…</div>`;
   listings.innerHTML = "";
 
-  const leagueParam = encodeURIComponent(currentSession?.league || "poe2/Forbidden Rites");
+  const leagueParam = encodeURIComponent(currentSession?.league || "poe2/Conquerors of Wraeclast");
   let tradeUrl = `https://www.pathofexile.com/trade2/search/${leagueParam}`;
   if (openBtn) openBtn.onclick = () => window.poe2Coach.openTrade(tradeUrl);
 
@@ -1702,7 +1720,7 @@ async function fetchAndShowTradeValueForItem(item, slot, isEquipped = false) {
       name:   item.names?.[0] || "",
       slot:   slot,
       mods:   item.explicits || [],
-      league: currentSession.league || "poe2/Forbidden Rites",
+      league: currentSession.league || "poe2/Conquerors of Wraeclast",
     });
 
     if (result?.tradeUrl) {
@@ -1741,7 +1759,7 @@ window?.poe2Coach?.onItemDetected?.(({ itemText, session }) => {
     currentSession.resistances = pStats.resistances || null;
     currentSession.keystones   = session.pobbBuild?.keystones || [];
     currentSession.actContext  = session.actContext || "auto";
-    currentSession.league      = session.league || "poe2/Forbidden Rites";
+    currentSession.league      = session.league || "poe2/Conquerors of Wraeclast";
     updatePlayerLevelDisplay();
 
     // Trigger ignore mouse state to match active HUD Mode when item is updated
@@ -1871,7 +1889,7 @@ document.getElementById("ai-btn").addEventListener("click", async () => {
 
   const lvl = Number(currentSession.playerLevel) || 1;
   const isEndgame = lvl >= 65;
-  const resistTarget = isEndgame ? 75 : lvl <= 20 ? 25 : lvl <= 35 ? 40 : 55;
+  const resistTarget = RecommendationEngine.getStageBaseline(lvl).resistTarget;
   const resistGaps = {};
   const urgentNeeds = [];
   if (currentSession.resistances) {
@@ -1892,7 +1910,7 @@ document.getElementById("ai-btn").addEventListener("click", async () => {
 
   const payload = {
     playerLevel: lvl,
-    campaignStage: lvl <= 15 ? "Act 1" : lvl <= 25 ? "Act 2" : lvl <= 40 ? "Act 3" : lvl <= 64 ? "Cruel / Late Campaign" : "Maps / Endgame",
+    campaignStage: lvl <= 15 ? "Act 1" : lvl <= 28 ? "Act 2" : lvl <= 42 ? "Act 3" : lvl <= 64 ? "Acts 4-6" : "Maps / Endgame",
     resistTarget,
     copiedItem: {
       name: lastScored.item.names[0] || "Unknown Item",
@@ -1914,7 +1932,7 @@ document.getElementById("ai-btn").addEventListener("click", async () => {
       resistGaps,
       playerLevel: lvl,
       urgentNeeds,
-      league: currentSession.league || "poe2/Forbidden Rites",
+      league: currentSession.league || "poe2/Conquerors of Wraeclast",
     }
   };
 

@@ -25,7 +25,33 @@ const {
   session,
 } = require("electron");
 const path = require("path");
+const { spawn, execFile } = require("child_process");
 const PobCode = require("./pob-code.js");
+const BuildFolder = require("./build-folder.js");
+const { DEFAULT_LEAGUE, normalizeLeague, tradeLeague } = require("./leagues.js");
+
+const IS_WAYLAND = process.platform === "linux" && Boolean(process.env.WAYLAND_DISPLAY);
+
+// The overlay needs X11/XWayland (see scripts/start.js). Packaged builds can be
+// launched without the switch, so restart once with it. Check argv, because
+// Electron fills in commandLine's "ozone-platform" with its own choice.
+if (IS_WAYLAND && app.isPackaged && process.env.DISPLAY && !process.argv.some(a => a.startsWith("--ozone-platform="))) {
+  // Not app.relaunch(): its helper runs from the AppImage mount, which is gone after exit.
+  spawn(process.env.APPIMAGE || process.execPath, [...process.argv.slice(1), "--ozone-platform=x11"], {
+    detached: true,
+    stdio: "ignore",
+  }).unref();
+  process.exit(0);
+}
+
+// A second launch controls the running copy. `--show` / `--hide` let a desktop
+// shortcut replace the global hotkeys, which X11 cannot grab from a Wayland game.
+if (!app.requestSingleInstanceLock()) app.exit(0);
+app.on("second-instance", (_event, argv) => {
+  if (argv.includes("--show")) showFromClipboard();
+  else if (argv.includes("--hide")) hideOverlay();
+  else createSettingsWindow();
+});
 
 // ─── State ───────────────────────────────────────────────────────────────────
 
@@ -33,6 +59,8 @@ let overlayWindow = null;   // Transparent popup shown near cursor
 let settingsWindow = null;  // Full settings / build-import UI
 let tray = null;
 let clipboardPoller = null;
+let waylandWatcher = null;          // `wl-paste --watch` child process
+let waylandClipboardFailed = false; // true once wl-paste proves unusable here
 let lastClipboardText = "";
 let isPaused = false;
 let isProgrammaticMove = false;
@@ -52,10 +80,18 @@ ipcMain.on("overlay:open-settings", () => createSettingsWindow());
 // Renderer requests the current saved session/profile data
 ipcMain.handle("session:load", () => loadSession());
 
+// Lists .build files from the game's own BuildPlanner folder
+ipcMain.handle("builds:list", () => BuildFolder.listBuilds({
+  platform: process.platform,
+  home: app.getPath("home"),
+  documents: app.getPath("documents"),
+}));
+
 // Dynamic window resizing
 ipcMain.on("overlay:resize", (event, { width, height }) => {
   if (overlayWindow && !overlayWindow.isDestroyed()) {
     const bounds = overlayWindow.getBounds();
+    markProgrammaticMove();
     overlayWindow.setBounds({
       x: bounds.x,
       y: bounds.y,
@@ -73,7 +109,11 @@ ipcMain.on("overlay:set-click-through", (event, enabled) => {
 });
 
 // Save session from the settings window
-ipcMain.on("session:save", (_event, data) => saveSession(data));
+ipcMain.on("session:save", (_event, data) => {
+  // The settings page does not know about overlay placement; keep it.
+  const { overlayPos, overlayAnchor } = loadSession() || {};
+  saveSession({ overlayPos, overlayAnchor, ...data });
+});
 
 // ─── App lifecycle ────────────────────────────────────────────────────────────
 
@@ -161,6 +201,20 @@ function createOverlayWindow() {
   });
 }
 
+// Window moves we trigger ourselves must not be saved as a user drag.
+let programmaticMoveTimer = null;
+function markProgrammaticMove() {
+  isProgrammaticMove = true;
+  clearTimeout(programmaticMoveTimer);
+  programmaticMoveTimer = setTimeout(() => { isProgrammaticMove = false; }, 150);
+}
+
+// XWayland only sees the cursor over X11 windows, so "near cursor" is
+// unreliable on Wayland and a fixed edge is the safer default.
+function getOverlayAnchor(session) {
+  return session?.overlayAnchor || (IS_WAYLAND ? "left" : "cursor");
+}
+
 function showOverlay(itemText) {
   if (!overlayWindow || overlayWindow.isDestroyed()) {
     createOverlayWindow();
@@ -195,6 +249,12 @@ function showOverlay(itemText) {
     wy = cursor.y + 24;
     if (wx + ow > sx + sw) wx = cursor.x - ow - 8;
     if (wy + oh > sy + sh) wy = cursor.y - oh - 8;
+
+    const anchor = getOverlayAnchor(session);
+    if (anchor !== "cursor") {
+      wx = anchor === "left" ? sx + 24 : anchor === "right" ? sx + sw - ow - 24 : sx + (sw - ow) / 2;
+      wy = sy + (sh - oh) / 2;
+    }
   }
 
   // Clamping: Keep the window fully visible on the current display work area
@@ -203,9 +263,8 @@ function showOverlay(itemText) {
   if (wy < sy) wy = sy;
   if (wy + oh > sy + sh) wy = sy + sh - oh;
 
-  isProgrammaticMove = true;
+  markProgrammaticMove();
   overlayWindow.setPosition(Math.round(wx), Math.round(wy));
-  setTimeout(() => { isProgrammaticMove = false; }, 150);
 
   overlayWindow.webContents.send("item:detected", { itemText, session });
   
@@ -270,20 +329,79 @@ async function readClipboardText() {
   return typeof res?.then === "function" ? await res : (res || "");
 }
 
+function handleClipboardText(text) {
+  if (isPaused) return;
+  lastClipboardText = text;
+  if (isPoe2Item(text)) {
+    showOverlay(text);
+  } else {
+    hideOverlay();
+  }
+}
+
+/**
+ * Wayland only shares the clipboard with XWayland apps while an X11 window has
+ * focus, so Electron reads an empty clipboard when the game runs natively on
+ * Wayland. `wl-paste` uses the data-control protocol and has no such limit.
+ */
+function readWaylandClipboard() {
+  return new Promise((resolve, reject) => {
+    execFile("wl-paste", ["--no-newline", "--type", "text"], { timeout: 2000, maxBuffer: 1024 * 1024 },
+      (err, stdout) => (err ? reject(err) : resolve(stdout)));
+  });
+}
+
+async function readCurrentClipboard() {
+  if (IS_WAYLAND && !waylandClipboardFailed) {
+    try { return await readWaylandClipboard(); } catch { /* fall back to X11 */ }
+  }
+  return readClipboardText();
+}
+
+function startWaylandWatcher() {
+  // Each clipboard change is written to stdout followed by a NUL delimiter.
+  // If we were killed, the write fails and the watcher stops itself.
+  const child = spawn("wl-paste", ["--no-newline", "--type", "text", "--watch", "sh", "-c", "trap '' PIPE; cat; printf '\\0' || kill $PPID"], {
+    stdio: ["ignore", "pipe", "ignore"],
+  });
+  waylandWatcher = child;
+  const startedAt = Date.now();
+  let buffer = "";
+  child.stdout.setEncoding("utf8");
+  child.stdout.on("data", (chunk) => {
+    if (child !== waylandWatcher) return;
+    const parts = (buffer + chunk).split("\0");
+    buffer = parts.pop().slice(0, 1024 * 1024);
+    for (const text of parts) {
+      // The first event reports what was already copied before we started.
+      if (Date.now() - startedAt < 500) lastClipboardText = text;
+      else if (text !== lastClipboardText || !overlayWindow?.isVisible()) handleClipboardText(text);
+    }
+  });
+  const fallBack = (reason) => {
+    if (child !== waylandWatcher) return; // stopped on purpose
+    waylandWatcher = null;
+    waylandClipboardFailed = true;
+    console.warn(`wl-paste watcher unavailable (${reason}); items copied from a native Wayland game may not be detected. Install wl-clipboard.`);
+    scheduleClipboardPoll();
+  };
+  child.on("error", err => fallBack(err.message));
+  child.on("exit", code => fallBack(`exit code ${code}`));
+}
+
+function stopWaylandWatcher() {
+  const child = waylandWatcher;
+  waylandWatcher = null;
+  child?.kill();
+}
+
 function scheduleClipboardPoll(delayMs = CLIPBOARD_POLL_MS) {
   clipboardPoller = setTimeout(async () => {
     try {
       if (isPaused) return;
       const text = await readClipboardText();
       if (isPaused) return;
-      if (text !== lastClipboardText) {
-        lastClipboardText = text;
-        if (isPoe2Item(text)) {
-          showOverlay(text);
-        } else {
-          hideOverlay();
-        }
-      }
+      if (text !== lastClipboardText) handleClipboardText(text);
       if (!isPaused) {
         scheduleClipboardPoll(CLIPBOARD_POLL_MS); // normal cadence on success
       }
@@ -306,12 +424,15 @@ async function startClipboardWatcher() {
     clearTimeout(clipboardPoller);
     clipboardPoller = null;
   }
-  scheduleClipboardPoll();
+  stopWaylandWatcher();
+  if (IS_WAYLAND && !waylandClipboardFailed) startWaylandWatcher();
+  else scheduleClipboardPoll();
   updateTrayMenu();
 }
 
 function stopClipboardWatcher() {
   isPaused = true;
+  stopWaylandWatcher();
   if (clipboardPoller) {
     clearTimeout(clipboardPoller);
     clipboardPoller = null;
@@ -340,16 +461,16 @@ function isPoe2Item(text) {
 
 // ─── Global hotkeys ───────────────────────────────────────────────────────────
 
+async function showFromClipboard() {
+  try {
+    const text = await readCurrentClipboard();
+    if (isPoe2Item(text)) showOverlay(text);
+  } catch (_err) {}
+}
+
 function registerHotkeys() {
   // Ctrl+Shift+G — manual trigger: re-evaluate whatever is currently in the clipboard
-  globalShortcut.register("CommandOrControl+Shift+G", async () => {
-    try {
-      const text = await readClipboardText();
-      if (isPoe2Item(text)) {
-        showOverlay(text);
-      }
-    } catch (_err) {}
-  });
+  globalShortcut.register("CommandOrControl+Shift+G", showFromClipboard);
 }
 
 // ─── Session persistence ──────────────────────────────────────────────────────
@@ -373,7 +494,9 @@ function saveSession(data) {
 function loadSession() {
   try {
     if (fs.existsSync(SESSION_PATH)) {
-      return JSON.parse(fs.readFileSync(SESSION_PATH, "utf8"));
+      const data = JSON.parse(fs.readFileSync(SESSION_PATH, "utf8"));
+      if (data?.league) data.league = normalizeLeague(data.league); // retired leagues → current
+      return data;
     }
   } catch (_err) {
     // Corrupt or missing — start fresh
@@ -390,17 +513,40 @@ let _pricesMemCache = null;
 let _pricesMemFetched = 0;
 
 const VALID_NINJA_TYPES = new Set([
-  "UniqueWeapon", "UniqueArmour", "UniqueAccessory", "UniqueFlask", "UniqueJewel",
-  "Currency", "Prophecy", "DivinationCard",
+  "UniqueWeapons", "UniqueArmours", "UniqueAccessories", "UniqueFlasks", "UniqueJewels",
+  "UniqueCharms", "UniqueTablets",
 ]);
 
 ipcMain.handle("prices:get", async (_event, { type, league } = {}) => {
-  const safeType = VALID_NINJA_TYPES.has(type) ? type : "UniqueWeapon";
+  const safeType = VALID_NINJA_TYPES.has(type) ? type : "UniqueWeapons";
   const session = loadSession() || {};
-  const defaultLeague = (session.league || "Forbidden Rites").replace(/^poe2\//, "");
-  const safeLeague = typeof league === "string" && league.trim() ? league.trim().replace(/^poe2\//, "").slice(0, 100) : defaultLeague;
+  const safeLeague = tradeLeague(league || session.league).replace(/^poe2\//, "");
   return fetchNinjaPrices(safeType, safeLeague);
 });
+
+// Values arrive in `core.primary` currency; `core.rates` converts to the others.
+function parseNinjaPrices(json) {
+  const { primary, rates = {} } = json?.core || {};
+  const convert = (value, currency) => {
+    const rate = currency === primary ? 1 : rates[currency];
+    return Number.isFinite(value) && rate ? Number((value * rate).toFixed(2)) : null;
+  };
+  const priceMap = {};
+  for (const entry of (json?.lines || [])) {
+    if (!entry.name || !Number.isFinite(entry.primaryValue)) continue;
+    const key = entry.name.toLowerCase();
+    const price = {
+      name: entry.name,
+      exalted: convert(entry.primaryValue, "exalted"),
+      chaos: convert(entry.primaryValue, "chaos"),
+      divine: convert(entry.primaryValue, "divine"),
+      variant: entry.variant || null,
+    };
+    // Variants share a name; quote the cheapest.
+    if (!priceMap[key] || price.divine < priceMap[key].divine) priceMap[key] = price;
+  }
+  return priceMap;
+}
 
 async function fetchNinjaPrices(type, league) {
   const cacheKey = `${type}:${league}`;
@@ -430,23 +576,13 @@ async function fetchNinjaPrices(type, league) {
   }
 
   try {
-    const url = `https://poe.ninja/api/data/itemoverview?league=${encodeURIComponent(league)}&type=${encodeURIComponent(type)}&language=en`;
+    const url = `https://poe.ninja/poe2/api/economy/stash/current/item/overview?league=${encodeURIComponent(league)}&type=${encodeURIComponent(type)}`;
     const json = JSON.parse(await httpsTextRequest(url, {
       method: "GET",
       headers: { "user-agent": "PoE2GearCoach/2.0 overlay personal use", "accept": "application/json" },
     }));
 
-    const priceMap = {};
-    for (const entry of (json.lines || [])) {
-      if (entry.name) {
-        priceMap[entry.name.toLowerCase()] = {
-          name: entry.name,
-          chaos: Math.round(entry.chaosValue || 0),
-          divine: entry.divineValue ? Number(entry.divineValue.toFixed(2)) : null,
-          variant: entry.variant || null,
-        };
-      }
-    }
+    const priceMap = parseNinjaPrices(json);
 
     _pricesMemCache[cacheKey] = priceMap;
     _pricesMemFetched = now;
@@ -628,7 +764,9 @@ async function getTradeStats(forceRefresh = false) {
 function buildTradeFilters(modLines, statsMap) {
   const filters = [];
   for (const line of modLines) {
-    const statId = statsMap.get(normalizeStatText(line));
+    // Items show "+30 to maximum Life"; the trade site lists "# to maximum Life".
+    const key = normalizeStatText(line);
+    const statId = statsMap.get(key) || statsMap.get(key.replace(/^\+/, ""));
     if (!statId) continue;
     const firstNum = parseFloat(line.match(/[\d]+\.?[\d]*/)?.[0]);
     // Omit value entirely if no number found; don't send empty {} which some API versions reject
@@ -639,31 +777,15 @@ function buildTradeFilters(modLines, statsMap) {
   return filters;
 }
 
-const VALID_LEAGUES = [
-  "poe2/Forbidden Rites",
-  "poe2/Forbidden Rites Hardcore",
-  "poe2/Forbidden Rites Solo Self-Found",
-  "poe2/Forbidden Rites Hardcore Solo Self-Found",
-  "poe2/Standard",
-  "poe2/Hardcore",
-  "poe2/Solo Self-Found",
-  "poe2/Hardcore Solo Self-Found",
-];
-
 function resolveTradeLeague(arg) {
-  const session = loadSession() || {};
-  const requested = String(arg || session.league || "poe2/Forbidden Rites").trim();
-  if (VALID_LEAGUES.includes(requested)) return requested;
-  const match = VALID_LEAGUES.find(l => l.toLowerCase() === requested.toLowerCase() || l.toLowerCase().endsWith(requested.toLowerCase()));
-  return match || "poe2/Forbidden Rites";
+  return tradeLeague(arg || loadSession()?.league || DEFAULT_LEAGUE);
 }
 
 const SLOT_TO_NINJA_TYPE = {
-  weapon: "UniqueWeapon", offhand: "UniqueArmour", quiver: "UniqueWeapon",
-  helmet: "UniqueArmour", body: "UniqueArmour", gloves: "UniqueArmour", boots: "UniqueArmour",
-  ring: "UniqueAccessory", amulet: "UniqueAccessory", belt: "UniqueAccessory",
-  flask: "UniqueFlask", jewel: "UniqueJewel",
-  soul_core: "UniqueAccessory", rune: "Currency", tablet: "UniqueMap", waystone: "UniqueMap", ultimatum: "UniqueMap",
+  weapon: "UniqueWeapons", offhand: "UniqueArmours", quiver: "UniqueArmours",
+  helmet: "UniqueArmours", body: "UniqueArmours", gloves: "UniqueArmours", boots: "UniqueArmours",
+  ring: "UniqueAccessories", amulet: "UniqueAccessories", belt: "UniqueAccessories",
+  flask: "UniqueFlasks", charm: "UniqueCharms", jewel: "UniqueJewels", tablet: "UniqueTablets",
 };
 
 const SLOT_TO_TRADE_CATEGORY = {
@@ -691,14 +813,14 @@ ipcMain.handle("trade:price-check", async (_event, { rarity, name, slot, mods, l
   try {
     // Unique items: reuse poe.ninja cache
     if (rarityL === "unique") {
-      const ninjaType = SLOT_TO_NINJA_TYPE[slot?.toLowerCase()] || "UniqueArmour";
+      const ninjaType = SLOT_TO_NINJA_TYPE[slot?.toLowerCase()] || "UniqueArmours";
       const pr = await fetchNinjaPrices(ninjaType, league.replace(/^poe2\//, ""));
       if (pr.ok && pr.prices) {
         const key   = (name || "").toLowerCase();
         const entry = pr.prices[key]
           || Object.values(pr.prices).find(v => v.name?.toLowerCase() === key);
         if (entry) {
-          return { ok: true, rarity: "unique", name: entry.name, price: entry.chaos, divine: entry.divine, tradeUrl: baseUrl };
+          return { ok: true, rarity: "unique", name: entry.name, price: entry.exalted, divine: entry.divine, tradeUrl: baseUrl };
         }
       }
       return { ok: false, rarity: "unique", name, error: "Not found in poe.ninja", tradeUrl: baseUrl };
@@ -1425,9 +1547,13 @@ function parsePobbRaw(raw, url, source = "pobb.in") {
 function mergePobbResults(rawResult, htmlResult) {
   if (!rawResult) return htmlResult;
   if (!htmlResult) return rawResult;
+  // Calculated values from the code win over text scraped from the page.
+  const known = stats => Object.fromEntries(Object.entries(stats || {}).filter(([, value]) => value !== null && value !== undefined && value !== ""));
+  const stats = { ...known(htmlResult.stats), ...known(rawResult.stats) };
+  if (stats.pobHitChance !== undefined) delete stats.hitChance;
   return {
     ...htmlResult,
-    stats: { ...(rawResult.stats || {}), ...(htmlResult.stats || {}) },
+    stats,
     gear: rawResult.gear?.length ? rawResult.gear : htmlResult.gear,
     gems: htmlResult.gems?.length ? htmlResult.gems : (rawResult.gems || []),
     skillGroups: rawResult.skillGroups || htmlResult.skillGroups || [],
@@ -1700,11 +1826,15 @@ function parseDecodedPobExport(xml) {
   let activeSet = itemSets.find(m => String(parseTagAttributes(m[1]).id || "") === String(activeItemSet)) || itemSets[0];
 
   const gear = [];
+  const activeWeaponSet = String(parseTagAttributes(activeSet?.[1] || "").weaponSet || "1");
   if (activeSet && itemsById.size) {
     for (const slotMatch of activeSet[2].matchAll(/<Slot\b([^>]*)\/?>(?:<\/Slot>)?/gi)) {
       const attrs = parseTagAttributes(slotMatch[1]);
       const itemId = attrs.itemId || attrs.itemID || attrs.id;
       if (!itemId || itemId === "0" || !itemsById.has(String(itemId))) continue;
+      // Items in the weapon set that is not active are not what the character is using.
+      const slotSet = /swap/i.test(attrs.name || "") ? "2" : Number(String(attrs.name || "").match(/set (\d)/i)?.[1] || 1).toString();
+      if (/^weapon/i.test(attrs.name || "") && slotSet !== activeWeaponSet) continue;
       const slotFromSet = pobSlotToCoachSlot(attrs.name || attrs.slot || "");
       if (!slotFromSet || slotFromSet === "other") continue;
       const rawText = normalizePobItemText(itemsById.get(String(itemId)), slotFromSet);
@@ -1730,13 +1860,91 @@ function parseDecodedPobExport(xml) {
 }
 
 
+// Elemental resistance penalty while playing each act (PoE2 1.0), by level.
+function campaignResistPenalty(level) {
+  if (level <= 15) return 0;
+  if (level <= 28) return -10;
+  if (level <= 42) return -20;
+  if (level <= 53) return -30;
+  if (level <= 60) return -40;
+  if (level <= 64) return -50;
+  return -60;
+}
+
+/**
+ * Reads PoB's calculated <PlayerStat> values. Exports default to endgame
+ * assumptions (-60% resists, a level 82 enemy, no quest rewards), so values that
+ * would mislead campaign advice are corrected and `pobNotes` says how.
+ */
+function extractPlayerStatsFromXml(text, level) {
+  const raw = {};
+  for (const match of text.matchAll(/<PlayerStat\b([^>]*)/gi)) {
+    const attrs = parseTagAttributes(match[1]);
+    const value = Number(attrs.value);
+    if (attrs.stat && attrs.value !== "" && Number.isFinite(value)) raw[attrs.stat] = value;
+  }
+  if (!Object.keys(raw).length) return {};
+
+  const configNumber = (tag, name) => {
+    for (const match of text.matchAll(new RegExp(`<${tag}\\b([^>]*)`, "gi"))) {
+      const attrs = parseTagAttributes(match[1]);
+      if (attrs.name === name && Number.isFinite(Number(attrs.number))) return Number(attrs.number);
+    }
+    return null;
+  };
+  const round = value => (Number.isFinite(value) ? Math.round(value) : null);
+  const notes = [];
+  const stats = {
+    life: round(raw.Life),
+    es: round(raw.EnergyShield),
+    mana: round(raw.Mana),
+    eHP: round(raw.TotalEHP),
+    dps: round(raw.FullDPS || raw.CombinedDPS || raw.TotalDPS),
+    speed: Number.isFinite(raw.Speed) ? Number(raw.Speed.toFixed(2)) : null,
+    spirit: round(raw.Spirit),
+  };
+
+  if (Number.isFinite(raw.FireResist)) {
+    // An explicit penalty means the player configured it, so trust the result.
+    const shift = level && configNumber("Input", "resistancePenalty") === null ? campaignResistPenalty(level) + 60 : 0;
+    const resist = (type) => {
+      const value = raw[`${type}Resist`];
+      if (!Number.isFinite(value)) return null;
+      const over = raw[`${type}ResistOverCap`] || 0;
+      const cap = over > 0 ? value : Math.max(75, value);
+      return Math.min(cap, Math.round(value + over + shift));
+    };
+    stats.resistances = { fire: resist("Fire"), cold: resist("Cold"), lightning: resist("Lightning"), chaos: round(raw.ChaosResist) };
+    if (shift) notes.push(`Elemental resists are estimated for level ${level} (${campaignResistPenalty(level)}% act penalty). The code itself assumes the -60% endgame penalty.`);
+  }
+
+  if (Number.isFinite(raw.HitChance)) {
+    const enemyLevel = configNumber("Input", "enemyLevel") ?? configNumber("Placeholder", "enemyLevel");
+    if (enemyLevel && level && enemyLevel > level + 10) {
+      stats.pobHitChance = round(raw.HitChance);
+      notes.push(`Hit chance, DPS and eHP are against a level ${enemyLevel} enemy, so expect better in your current areas. The coach ignores this hit chance.`);
+    } else {
+      stats.hitChance = round(raw.HitChance);
+    }
+  }
+
+  // Skills cannot reserve more Spirit than the character has, so the reserved
+  // amount is a floor when the export left out quest Spirit.
+  if (raw.SpiritUnreserved < 0) {
+    stats.spirit = round(raw.Spirit - raw.SpiritUnreserved);
+    notes.push("Spirit is the amount your skills reserve. The code leaves out Spirit from quests.");
+  }
+  if (notes.length) stats.pobNotes = notes;
+  return stats;
+}
+
 function extractPobStatsFromXml(xml) {
   const text = decodeXmlEntities(xml || "");
   const buildTag = text.match(/<Build\b([^>]*)>/i)?.[1] || "";
   const buildAttrs = parseTagAttributes(buildTag);
   const level = parseNumberText(buildAttrs.level || buildAttrs.playerLevel || buildAttrs.characterLevel);
   const className = buildAttrs.className || buildAttrs.class || "";
-  const ascendancy = buildAttrs.ascendClassName || buildAttrs.ascendancyName || buildAttrs.ascendancy || "";
+  const ascendancy = (buildAttrs.ascendClassName || buildAttrs.ascendancyName || buildAttrs.ascendancy || "").replace(/^none$/i, "");
   const titleParts = [];
   if (level) titleParts.push(`Level ${level}`);
   if (ascendancy || className) titleParts.push(ascendancy || className);
@@ -1747,6 +1955,7 @@ function extractPobStatsFromXml(xml) {
     className,
     ascendancy,
     ...attributes,
+    ...extractPlayerStatsFromXml(text, level),
     name: titleParts.length ? `${titleParts.join(" ")} [PoB]` : "Path of Building imported build"
   };
 }
@@ -1810,7 +2019,7 @@ function inferSlotFromItemName(name) {
   if (/quiver/.test(n)) return "quiver";
   if (/quarterstaff|\bstaff\b|\bstaves\b|\bwarstaff\b/.test(n)) return "weapon";
   if (/\bbow\b|\bcrossbow\b|shortbow/.test(n)) return "weapon";
-  if (/\bsword\b|\bblade\b|\baxe\b|\bmace\b|\bflail\b|\bdagger\b|\bwand\b|\bsceptre\b|\bscepter\b|\bclaw\b|\bclub\b|hammer|\bpick\b|\bmaul\b|\bspear\b|\bcannon\b|\bfork\b|\bsledge\b|greatclub|warpick|morning star/.test(n)) return "weapon";
+  if (/sword\b|\btraps?\b|\bshank\b|\bknife\b|\boar\b|\bblade\b|\baxe\b|\bmace\b|\bflail\b|\bdagger\b|\bwand\b|\bsceptre\b|\bscepter\b|\bclaw\b|\bclub\b|hammer|\bpick\b|\bmaul\b|\bspear\b|\bcannon\b|\bfork\b|\bsledge\b|greatclub|warpick|morning star/.test(n)) return "weapon";
   // Specific slot nouns are checked before the generic material-word groups
   // below (body's "plate"/"mail", offhand's "shield") — those generic words
   // appear in base-type names across multiple slots (e.g. "Plate Belt",
@@ -1866,16 +2075,23 @@ function inferSlotFromPobText(itemText) {
 }
 
 function itemClassForSlot(slot, itemText = "") {
+  // The slot is authoritative. Modifiers must not decide the class: "Energy
+  // Shield" on a helmet does not make it a shield.
+  const armourClass = { helmet: "Helmets", body: "Body Armours", gloves: "Gloves", boots: "Boots", amulet: "Amulets", ring: "Rings", belt: "Belts", flask: "Flasks", charm: "Charms" }[slot];
+  if (armourClass) return armourClass;
   const text = String(itemText || "").toLowerCase();
   if (/quiver/.test(text) || slot === "quiver") return "Quivers";
   if (slot === "weapon") {
+    if (/\btalisman\b/.test(text)) return "Talismans";
     if (/quarterstaff/.test(text)) return "Quarterstaves";
     if (/\bstaff\b|\bstaves\b/.test(text)) return "Staves";
     if (/crossbow/.test(text)) return "Crossbows";
     if (/bow/.test(text)) return "Bows";
     if (/wand/.test(text)) return "Wands";
     if (/sceptre|scepter/.test(text)) return "Sceptres";
-    if (/dagger/.test(text)) return "Daggers";
+    if (/dagger|\bshank\b|\bknife\b/.test(text)) return "Daggers";
+    if (/item class:\s*traps|\btrap\b/.test(text)) return "Traps";
+    if (/two hand swords/.test(text)) return "Two Hand Swords";
     if (/flail/.test(text)) return "Flails";
     if (/sword/.test(text)) return "One Hand Swords";
     if (/mace/.test(text)) return "One Hand Maces";
@@ -1883,15 +2099,6 @@ function itemClassForSlot(slot, itemText = "") {
     return "Weapons";
   }
   if (/shield|buckler|focus/.test(text) || slot === "offhand") return "Shields";
-  if (slot === "helmet") return "Helmets";
-  if (slot === "body") return "Body Armours";
-  if (slot === "gloves") return "Gloves";
-  if (slot === "boots") return "Boots";
-  if (slot === "amulet") return "Amulets";
-  if (slot === "ring") return "Rings";
-  if (slot === "belt") return "Belts";
-  if (slot === "flask") return "Flasks";
-  if (slot === "charm") return "Charms";
   return "Equipment";
 }
 
@@ -2121,7 +2328,8 @@ function updateTrayMenu() {
       label: "Settings / Build Import",
       click: () => createSettingsWindow(),
     },
-    {
+    // Electron's login-item API only supports Windows and macOS.
+    ...(process.platform === "linux" ? [] : [{
       id: "start-with-windows",
       label: "Start with Windows",
       type: "checkbox",
@@ -2137,6 +2345,20 @@ function updateTrayMenu() {
           console.error("Failed to update session for startup:", err);
         }
       }
+    }]),
+    {
+      label: "Overlay position",
+      submenu: [["cursor", "Near cursor"], ["left", "Left"], ["center", "Center"], ["right", "Right"]].map(([anchor, label]) => ({
+        label,
+        type: "radio",
+        checked: getOverlayAnchor(loadSession()) === anchor,
+        click: () => {
+          const s = loadSession() || {};
+          delete s.overlayPos;
+          s.overlayAnchor = anchor;
+          saveSession(s);
+        },
+      })),
     },
     {
       label: "Reset overlay position",
@@ -2266,11 +2488,18 @@ async function requestAIAdvice(payload = {}) {
 function buildCoachPrompt(payload = {}) {
   const safe = JSON.stringify(payload, null, 2).slice(0, 22000);
   return `You are an expert Path of Exile 2 build coach for an in-game clipboard overlay tool.
-The game is running Path of Exile 2 Update 0.5.5 (The Forbidden Rites event league).
+The game is running Path of Exile 2 version 1.0 (full release, Conquerors of Wraeclast league).
 
-Game context & mechanics for 0.5.5:
-- The Forbidden Rites event league features fresh-economy leveling with campaign and endgame Rituals, Azmeri Wisps, and Sacred Blooms.
-- Soul Cores (reworked with 17 new cores in 0.5.5, including Jiquani and Atziri families) provide distinct bonuses when socketed into Weapon vs Armour. They drop exclusively from the Trial of Chaos.
+Game context & mechanics for 1.0:
+- The campaign is six acts (Act 4 areas are level 46-53, Act 5 54-60, Act 6 61-65). Interludes and the Cruel repeat no longer exist.
+- New classes: Duelist and Shadow. New weapon types in wide use: swords, daggers and two-handed traps.
+- Shields are split into Tower Shields, Crest Shields, Targes and Bucklers. Targes grant Parry instead of Raise Shield.
+- Critical Hit Chance on martial weapons is now a local "% increased" modifier. It can roll on gloves; Critical Damage Bonus no longer can.
+- Body armour life rolls up to 250. Maximum charm slots is 6. Base poison duration is 3 seconds.
+- Withered increases Damage over Time taken, not Chaos Damage taken.
+- Two-handed martial weapons have about 1.3x one-handed damage (was about 1.4x).
+- The Reforging Bench is now the Forgemaster's Workbench. Conquerors reforging swaps unwanted modifiers for random Fractured ones.
+- Soul Cores provide distinct bonuses when socketed into Weapon vs Armour.
 - Waystones (endgame maps) carry modifiers that can be fatal (e.g. Elemental Reflect, Physical Reflect, No Life/Mana Regen, -Maximum Resistances).
 - Spirit is the resource governing aura and minion reservations.
 
@@ -2278,7 +2507,7 @@ Rules:
 - Give practical, concise advice calibrated to the player's selected build, player level, and campaign stage.
 - PROGRESSION & LEVEL AWARENESS:
   * Early Campaign / Act 1 & Act 2 (levels 1–25): The player is leveling. 75% capped elemental resistances are NOT expected, required, or critical. Early leveling prioritizes weapon flat damage (physical/elemental), attack/cast speed, movement speed boots, +Life, and meeting gem/gear attribute requirements. Modest positive resists (~15–25% in Act 2) are plenty. NEVER tell an Act 1–2 player that having uncapped resistances is 'critical' or that they must fix resistances before upgrading weapon damage.
-  * Mid Campaign / Acts 3+ & Cruel (levels 26–64): Resistances gradually build towards ~40–65%. Still do not demand 75% cap as an emergency unless entering maps.
+  * Mid and late campaign / Acts 3-6 (levels 26–64): Resistances gradually build towards ~40–65%. Still do not demand 75% cap as an emergency unless entering maps.
   * Maps / Endgame (levels 65+): 75% elemental resistance caps ARE mandatory and critical to survive map affixes.
 - REQUIREMENTS HANDLING:
   * Distinguish immediate gear requirements (for the player's current level) from distant future targets.

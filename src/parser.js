@@ -136,8 +136,8 @@ function inferSlot(item) {
   if (/boots?/.test(cls))     return "boots";
   if (/helmets?/.test(cls))   return "helmet";
   if (/body\s+armou?rs?/.test(cls)) return "body";
-  if (/shields?/.test(cls) || /foc(?:us|i)/.test(cls)) return "offhand";
-  if (/bows?|crossbows?|staves|staff|wands?|sceptres?|maces?|swords?|axes|daggers?|quarterstaves/.test(cls)) return "weapon";
+  if (/shields?|bucklers?|targes?/.test(cls) || /foc(?:us|i)/.test(cls)) return "offhand";
+  if (/^weapons?$|bows?|crossbows?|staves|staff|wands?|sceptres?|maces?|swords?|axes|daggers?|quarterstaves|spears?|flails?|claws?|traps?|talismans?/.test(cls)) return "weapon";
   if (/soul\s*cores?/.test(cls) || /soul\s*core/i.test(name)) return "soul_core";
   if (/runes?/.test(cls) || /\brune\b/i.test(name))           return "rune";
   if (/tablets?/.test(cls) || /tablet/i.test(name))           return "tablet";
@@ -148,7 +148,7 @@ function inferSlot(item) {
 
   // fallback: base name
   if (/quiver/.test(name))    return "quiver";
-  if (/bow|crossbow|staff|wand|sceptre|mace|sword|axe|dagger|quarterstaff/.test(name)) return "weapon";
+  if (/bow|crossbow|staff|wand|sceptre|mace|sword|axe|dagger|quarterstaff|\bspear\b|\bflail\b|\bclaw\b|\btrap\b|\bshank\b|\bknife\b/.test(name)) return "weapon";
   if (/helmet|helm|cap|hood|mask|crown/.test(name)) return "helmet";
   if (/body armour|body armor|vestments|vest|robe|coat|plate|garb|jacket|mail/.test(name)) return "body";
   if (/glove|bracer|gauntlet|mitt/.test(name)) return "gloves";

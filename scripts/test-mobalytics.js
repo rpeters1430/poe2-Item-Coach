@@ -142,10 +142,13 @@ const act3 = inferVariantRange("Act 3 - Whirling Assault Martial Artist ");
 assert.deepEqual(toPlain(act3), { min: 29, max: 42, label: "Act 3 (29-42)" });
 
 const act4 = inferVariantRange("Act 4 - Whirling Assault Martial Artist ");
-assert.deepEqual(toPlain(act4), { min: 43, max: 55, label: "Act 4 (43-55)" });
+assert.deepEqual(toPlain(act4), { min: 43, max: 53, label: "Act 4 (43-53)" });
+
+assert.deepEqual(toPlain(inferVariantRange("Act 5 & 6 - [1.0] Ancestral Bear Titan")), { min: 54, max: 64, label: "Acts 5-6 (54-64)" });
+assert.deepEqual(toPlain(inferVariantRange("Early Endgame (~L80) - [1.0] Ancestral B")), { min: 65, max: 84, label: "Early Endgame (65-84)" });
 
 const interludes = inferVariantRange("Interludes - Whirling Assault Martial Artist ");
-assert.deepEqual(toPlain(interludes), { min: 56, max: 64, label: "Interludes (56-64)" });
+assert.deepEqual(toPlain(interludes), { min: 54, max: 64, label: "Interludes (54-64)" });
 
 const mapping = inferVariantRange("Mapping - Whirling Assault Martial Artist ");
 assert.deepEqual(toPlain(mapping), { min: 65, max: 84, label: "Mapping (65-84)" });
@@ -187,16 +190,16 @@ console.log("  PASS: Stage prefix stripping passed.");
 // ─── Test 5: Ascendancy Name Normalization ────────────────────────────────────
 console.log("Testing Ascendancy name normalization...");
 
-assert.equal(cleanAscendancyName("Monk1"), "Invoker");
-assert.equal(cleanAscendancyName("Monk2"), "Acolyte of Chayula");
+assert.equal(cleanAscendancyName("Monk1"), "Martial Artist");
+assert.equal(cleanAscendancyName("Monk2"), "Invoker");
 assert.equal(cleanAscendancyName("Ranger1"), "Deadeye");
 assert.equal(cleanAscendancyName("Warrior1"), "Titan");
-assert.equal(cleanAscendancyName("Mercenary1"), "Witchhunter");
-assert.equal(cleanAscendancyName("Mercenary3"), "Tactician");
+assert.equal(cleanAscendancyName("Mercenary1"), "Tactician");
+assert.equal(cleanAscendancyName("Mercenary3"), "Gemling Legionnaire");
 assert.equal(cleanAscendancyName("Sorceress1"), "Stormweaver");
 assert.equal(cleanAscendancyName("Deadeye"), "Deadeye");
 assert.equal(cleanAscendancyName(""), "Unknown");
-assert.equal(baseClassForAscendancy("Tactician", "Mercenary3"), "Mercenary");
+assert.equal(baseClassForAscendancy("Tactician", "Mercenary1"), "Mercenary");
 
 const mercenaryGuide = { source: "mobalytics", mobalytics: { stages: [{ ascendancy: "Mercenary3" }] } };
 assert.equal(buildIdentityMismatchWarning(mercenaryGuide, { className: "Mercenary", ascendancy: "None" }), "");
@@ -275,8 +278,8 @@ normalizedStages.sort((a, b) => a.minLevel - b.minLevel || a.maxLevel - b.maxLev
 assert.equal(normalizedStages[0].label, "Act 1 (1-15)");
 assert.equal(normalizedStages[1].label, "Act 2 (16-28)");
 assert.equal(normalizedStages[2].label, "Act 3 (29-42)");
-assert.equal(normalizedStages[3].label, "Act 4 (43-55)");
-assert.equal(normalizedStages[4].label, "Interludes (56-64)");
+assert.equal(normalizedStages[3].label, "Act 4 (43-53)");
+assert.equal(normalizedStages[4].label, "Interludes (54-64)");
 assert.equal(normalizedStages[5].label, "Mapping (65-84)");
 assert.equal(normalizedStages[6].label, "Endgame (85-100)");
 

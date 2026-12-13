@@ -281,8 +281,8 @@
       <button class="nav-item" data-tab="trade-search"><span class="nav-icon">🔍</span>Trade Search</button>
       <button class="nav-item" data-tab="ai"><span class="nav-icon">✦</span>AI Coach</button>
 
-      <div class="nav-section">0.5.5 Event</div>
-      <button class="nav-item" data-tab="forbidden-rites"><span class="nav-icon">🔥</span>Forbidden Rites 0.5.5</button>
+      <div class="nav-section">Version 1.0</div>
+      <button class="nav-item" data-tab="patch-notes"><span class="nav-icon">⚔️</span>What changed in 1.0</button>
 
       <div class="nav-section">App</div>
       <button class="nav-item" data-tab="session"><span class="nav-icon">💾</span>Session</button>
@@ -298,6 +298,14 @@
           <p>Select one or more PoE2 <code>.build</code> JSON files from an extracted build pack. Use <strong>Choose folder</strong> after unzipping — it imports all .build files at once. On Windows, Ctrl/Shift-click for multi-select.</p>
         </div>
         <div class="import-card">
+          <h3>Builds in your PoE2 folder</h3>
+          <div id="gameBuildList" class="import-result">Looking for your PoE2 BuildPlanner folder…</div>
+          <div class="btn-row" style="margin-top: 10px;">
+            <button class="btn" id="refreshGameBuildsBtn">Refresh list</button>
+          </div>
+        </div>
+        <div class="import-card" style="margin-top: 14px;">
+          <h3>Or choose files yourself</h3>
           <div class="import-file-row">
             <label class="file-btn-label">
               📂 Choose files
@@ -367,20 +375,20 @@
           <label>Gear slot     <select id="slotSelect"></select></label>
           <label>Active League
             <select id="characterLeagueSelect">
-              <option value="poe2/Forbidden Rites" selected>Forbidden Rites (0.5.5 Event)</option>
-              <option value="poe2/Forbidden Rites Hardcore">Forbidden Rites Hardcore</option>
-              <option value="poe2/Forbidden Rites Solo Self-Found">Forbidden Rites SSF</option>
-              <option value="poe2/Forbidden Rites Hardcore Solo Self-Found">Forbidden Rites HC SSF</option>
+              <option value="poe2/Conquerors of Wraeclast" selected>Conquerors of Wraeclast</option>
+              <option value="poe2/HC Conquerors of Wraeclast">HC Conquerors of Wraeclast</option>
+              <option value="poe2/SSF Conquerors of Wraeclast">SSF Conquerors of Wraeclast</option>
+              <option value="poe2/HC SSF Conquerors of Wraeclast">HC SSF Conquerors of Wraeclast</option>
               <option value="poe2/Standard">Standard</option>
               <option value="poe2/Hardcore">Hardcore</option>
             </select>
           </label>
           <label>Campaign progress
             <select id="actSelect">
-              <option value="auto">Auto (adapts by player level: Act 1 / Act 2 / Acts 3+ / Maps)</option>
+              <option value="auto">Auto (adapts by player level: Act 1 / Act 2 / Acts 3–6 / Maps)</option>
               <option value="act1">Act 1 (levels 1–15: mobility, flat damage, attributes)</option>
               <option value="act2">Act 2 (levels 16–25: flat damage, life, ~25% resists)</option>
-              <option value="act3plus">Acts 3+ / Cruel (levels 26–64: building resists to ~50–65%)</option>
+              <option value="act3plus">Acts 3–6 (levels 26–64: building resists to ~50–65%)</option>
               <option value="maps">Maps / Endgame (levels 65+: 75% capped resists mandatory)</option>
             </select>
           </label>
@@ -501,10 +509,10 @@
             </label>
             <label>League
               <select id="trade-league">
-                <option value="poe2/Forbidden Rites" selected>Forbidden Rites (0.5.5 Event)</option>
-                <option value="poe2/Forbidden Rites Hardcore">Forbidden Rites Hardcore</option>
-                <option value="poe2/Forbidden Rites Solo Self-Found">Forbidden Rites SSF</option>
-                <option value="poe2/Forbidden Rites Hardcore Solo Self-Found">Forbidden Rites HC SSF</option>
+                <option value="poe2/Conquerors of Wraeclast" selected>Conquerors of Wraeclast</option>
+                <option value="poe2/HC Conquerors of Wraeclast">HC Conquerors of Wraeclast</option>
+                <option value="poe2/SSF Conquerors of Wraeclast">SSF Conquerors of Wraeclast</option>
+                <option value="poe2/HC SSF Conquerors of Wraeclast">HC SSF Conquerors of Wraeclast</option>
                 <option value="poe2/Standard">Standard</option>
                 <option value="poe2/Hardcore">Hardcore</option>
               </select>
@@ -621,55 +629,54 @@
         </div>
         <div class="ai-check-row">
           <input id="startupCheckbox" type="checkbox" />
-          <label for="startupCheckbox" style="cursor:pointer; display:inline;">Launch at Windows startup</label>
+          <label for="startupCheckbox" style="cursor:pointer; display:inline;">Launch at startup (Windows and macOS)</label>
         </div>
       </div>
 
-      <!-- ── Forbidden Rites 0.5.5 Event Reference ────────────────────── -->
-      <div class="tab-pane" id="tab-forbidden-rites">
+      <!-- ── PoE2 1.0 reference ─────────────────────────────────────── -->
+      <div class="tab-pane" id="tab-patch-notes">
         <div class="pane-header">
-          <h2>🔥 0.5.5 Forbidden Rites League Guide & Cheat Sheet</h2>
-          <p>Key mechanics, items, and crafting changes in update 0.5.5 (September 4, 2026).</p>
+          <h2>What changed in 1.0</h2>
+          <p>Changes from the full release (December 11, 2026) that affect gear decisions.</p>
         </div>
 
         <div class="import-card" style="border-left: 3px solid var(--accent);">
-          <h3 style="color:var(--poe-gold-bright);">🔮 17 New Soul Cores (Trial of Chaos)</h3>
-          <p>Soul Cores have dual socket bonuses depending on where they are socketed:</p>
+          <h3 style="color:var(--poe-gold-bright);">Campaign and classes</h3>
           <ul style="margin: 0 0 10px 18px; font-size: 12px; line-height: 1.6; color: var(--text);">
-            <li><strong>⚔️ Weapons:</strong> Grant flat damage, percentage conversions, attack/cast speeds, ailment chance, or critical multi.</li>
-            <li><strong>🛡️ Armour Pieces:</strong> Grant massive flat elemental/chaos resistances, defensive recovery, armour/evasion/ES scaling, or Spirit.</li>
-            <li><strong>Vendor 3-to-1 Reforging:</strong> Sell 3 Soul Cores of the same tier to any vendor to receive 1 random Soul Core of the next higher tier (up to T4).</li>
-            <li><strong>Desecration Extraction:</strong> Unsocket and retrieve your Soul Cores from gear without destroying your base items.</li>
+            <li><strong>Six acts:</strong> Act 4 areas are level 46–53, Act 5 is 54–60 and Act 6 is 61–65. Interludes are gone.</li>
+            <li><strong>New classes:</strong> Duelist and Shadow.</li>
+            <li><strong>New bases:</strong> over 40 swords, 20 daggers and 20 traps. Traps are two-handed, so they leave no room for an offhand.</li>
           </ul>
         </div>
 
-        <div class="import-card" style="border-left: 3px solid #ff7849;">
-          <h3 style="color:#ff7849;">⚖️ Trial of Chaos Overhaul (30 Rooms)</h3>
-          <p>The Trial of Chaos has been re-architected into a 30-room gauntlet:</p>
+        <div class="import-card" style="border-left: 3px solid var(--accent);">
+          <h3 style="color:var(--poe-gold-bright);">Weapons and shields</h3>
           <ul style="margin: 0 0 10px 18px; font-size: 12px; line-height: 1.6; color: var(--text);">
-            <li><strong>Curated Rewards:</strong> Trial encounters now reward <em>only</em> high-value currency and Soul Cores (no junk gear loot).</li>
-            <li><strong>Inscribed Ultimatums:</strong> Wager items require specific item deposits (e.g., Chaos/Divine orbs or specific Cores) to double or upgrade rewards.</li>
-            <li><strong>Stacking Modifiers:</strong> Each floor room adds escalating monster buffs or hazard affixes. Ensure your defensive layers and recovery can withstand attrition.</li>
+            <li><strong>Weapon crit:</strong> new drops roll local "% increased Critical Hit Chance" (Tier 1 is 57–66%) instead of a flat bonus. Existing items keep the old modifier.</li>
+            <li><strong>Two-handed weapons:</strong> about 1.3x one-handed damage, down from about 1.4x.</li>
+            <li><strong>Shield types:</strong> Tower Shields, Crest Shields, Targes and Bucklers. Targes grant Parry instead of Raise Shield.</li>
           </ul>
         </div>
 
-        <div class="import-card" style="border-left: 3px solid #78d49a;">
-          <h3 style="color:#78d49a;">📜 Ritual & Azmeri Wisps Overhaul</h3>
-          <p>Ritual mechanics in maps have been expanded for tablet stacking:</p>
+        <div class="import-card" style="border-left: 3px solid var(--accent);">
+          <h3 style="color:var(--poe-gold-bright);">Armour and jewellery</h3>
           <ul style="margin: 0 0 10px 18px; font-size: 12px; line-height: 1.6; color: var(--text);">
-            <li><strong>Multi-Tablet Map Device Stacking:</strong> You can now place multiple Ritual / Precursor Tablets into the Map Device at once. Their modifiers stack!</li>
-            <li><strong>Azmeri Wisps Density:</strong> Ritual altars attract and spawn dense Azmeri Wisps, empowering enclosed monsters and drastically multiplying Tribute gained.</li>
-            <li><strong>Sacred Blooms:</strong> High-tribute stacked rituals can spawn Sacred Blooms for special boss access and endgame crafting catalysts.</li>
-            <li><strong>Royal Lenience:</strong> Cheaper deferrals and bonus favour rerolls allow targeting high-tier uniques and socketable items.</li>
+            <li><strong>Body armour life:</strong> Tier 1 is now 225–250, up from 200–214.</li>
+            <li><strong>Gloves:</strong> can roll Critical Hit Chance but no longer Critical Damage Bonus.</li>
+            <li><strong>Amulets:</strong> Tier 1 increased Spell Damage is 39–45%.</li>
+            <li><strong>Rings:</strong> Tier 1 increased Fire, Cold, Lightning and Chaos Damage is 35–40%.</li>
+            <li><strong>Cast speed:</strong> Tier 1 is lower on jewellery, wands, foci and staves.</li>
+            <li><strong>Charms:</strong> the maximum is now 6 slots. Belt implicits grant 1–2.</li>
           </ul>
         </div>
 
-        <div class="import-card" style="border-left: 3px solid #af8c54;">
-          <h3 style="color:var(--accent);">🔨 Runes of Aldur & Core Additions</h3>
+        <div class="import-card" style="border-left: 3px solid var(--accent);">
+          <h3 style="color:var(--poe-gold-bright);">Crafting and jewels</h3>
           <ul style="margin: 0 0 10px 18px; font-size: 12px; line-height: 1.6; color: var(--text);">
-            <li><strong>Runes of Aldur in Core:</strong> Previously league-limited runes are now part of the core world drop table for Runesmithing.</li>
-            <li><strong>Spirit Resource:</strong> Keep an eye on Spirit modifiers on body armour and amulets — critical for running persistent buffs, auras, and summons.</li>
-            <li><strong>Coach Overlay Automation:</strong> Copying any Soul Core, Rune, Ritual Tablet, Waystone, or Ultimatum in-game automatically brings up dedicated 0.5.5 coaching notes and hazard audits!</li>
+            <li><strong>Forgemaster's Workbench</strong> is the new name for the Reforging Bench.</li>
+            <li><strong>Fracturing Orbs</strong> need at least 4 modifiers that can be fractured.</li>
+            <li><strong>Jewels</strong> no longer roll Critical Hit Chance or chance to inflict Bleeding, Blind or Daze. Radius jewels reach 30% less far.</li>
+            <li><strong>Runes:</strong> Desert, Glacial and Storm Runes in wands or staves now give 12–18% extra damage.</li>
           </ul>
         </div>
       </div>
@@ -684,6 +691,8 @@
 <script src="poe2-unique-data.js"></script>
 <script src="build-knowledge.js"></script>
 <script src="recommendation-engine.js"></script>
+<script src="poe2-guide-data.js"></script>
+<script src="guide-progress.js"></script>
 <script src="app.js"></script>
 
 <!-- Settings controller -->
@@ -713,7 +722,7 @@ function collectSession() {
   if (typeof buildSessionData === "function") return buildSessionData();
   const buildKey = document.getElementById("buildSelect")?.value;
   const profile  = (typeof BUILD_PROFILES !== "undefined" && BUILD_PROFILES[buildKey]) || null;
-  const league   = document.getElementById("characterLeagueSelect")?.value || document.getElementById("trade-league")?.value || "poe2/Forbidden Rites";
+  const league   = document.getElementById("characterLeagueSelect")?.value || document.getElementById("trade-league")?.value || "poe2/Conquerors of Wraeclast";
   const data = {
     version: 11,
     league,
