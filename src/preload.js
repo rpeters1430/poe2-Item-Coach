@@ -55,6 +55,9 @@ contextBridge.exposeInMainWorld("poe2Coach", {
   /** Ask the configured AI provider for a build/item coaching summary */
   requestAIAdvice: (payload) => ipcRenderer.invoke("ai:coach", payload),
 
+  /** Commands that connect an AI CLI (Claude Code, Antigravity, Codex) to this app's data */
+  getConnectCommands: () => ipcRenderer.invoke("ai:connect-commands"),
+
   /** Import a pobb.in link/export summary through the main process so CSP/CORS do not block the settings UI. */
   importPobb: (input) => ipcRenderer.invoke("pobb:import", input),
 
