@@ -85,7 +85,8 @@ function character(session, savedAt = null) {
       class: stats.className || "", ascendancy: stats.ascendancy || s.stage?.ascendancy || "", level: s.level, league: session?.league || "",
       attributes: s.attributes,
       life: stats.life ?? null, energyShield: stats.es ?? null, mana: stats.mana ?? null, spirit: stats.spirit ?? null,
-      effectiveHp: stats.eHP ?? null, dps: stats.dps ?? null, resistances: stats.resistances || null,
+      effectiveHp: stats.eHP ?? null, dps: stats.dps ?? null,
+      hitDps: stats.hitDps ?? null, poisonDps: stats.poisonDps ?? null, bleedDps: stats.bleedDps ?? null, igniteDps: stats.igniteDps ?? null, mainSkill: stats.mainSkill || null, resistances: stats.resistances || null,
       importNotes: stats.pobNotes || [],
     },
     guide: s.profile ? {

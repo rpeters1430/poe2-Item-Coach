@@ -93,3 +93,78 @@ assert.equal(app.getAllowedSlotsForFocus(focus).includes("offhand"), false);
 const archetype = Engine.resolveArchetype({ profile: { focus } });
 assert.deepEqual([archetype.weaponLabel, archetype.hasOffhand], ["Talisman", false]);
 console.log("  PASS: talismans, armour with Energy Shield and resistances are classified correctly");
+
+// Maxroll-style .build guides wrap text in markup and open with advice notes.
+const marked = [
+  "<s>{Prioritize life, missing elemental resistances and attributes; use evasion/ES bases where appropriate.}",
+  "<b>{<m>{BOOTS: Runeforged Feathered Sandals (Int Base)}}",
+  "",
+  "<b>{<m>{Look for (in this order)}}",
+  "-------------------",
+  "<s>{1. <rgb(230, 90, 70)>{TOP} #% increased Movement Speed}",
+  "<s>{2. <rgb(230, 90, 70)>{TOP} # to maximum Life}",
+  "<s>{3. #% increased Rarity of Items found}",
+].join("\r\n");
+const quiver = [
+  "<b>{<m>{WEAPON SET 1 - QUIVER: Toxic Quiver}}",
+  "-------------------",
+  "<s>{1. <rgb(230, 90, 70)>{TOP} Adds # to # Cold damage to Attacks}",
+  "<s>{2. <rgb(230, 90, 70)>{TOP} Adds # to # Physical Damage to Attacks}",
+].join("\r\n");
+const uniqueBow = [
+  "<s>{Optional original unique; use a level-appropriate rare instead if stronger or cheaper.}",
+  "<rgb(175, 96, 37)>{<b>{<m>{WEAPON SET 1 - BOW: Splinterheart (UNIQUE)}}}",
+  "<s>{Weapon Set 2 is only for Shroud. Upgrade it first whenever you have currency.}",
+  "-------------------",
+  "<s>{- (120-160)% increased Physical Damage (local)}",
+].join("\r\n");
+assert.equal(Guide.guideItemName(marked), "Runeforged Feathered Sandals");
+assert.equal(Guide.guideItemName("<s>{Prioritize life and resistances.}"), "", "a note is not an item");
+assert.equal(Guide.guideItemName("Warden Bow\n1. 50% increased Physical Damage"), "Warden Bow", "plain Mobalytics text still works");
+assert.equal(Guide.cleanLine("<s>{1. <rgb(230, 90, 70)>{TOP} #% increased Movement Speed}"), "#% increased Movement Speed");
+const poisonStage = { label: "Act 2", minLevel: 16, inventory: [
+  target("boots", 1, marked, "Boots1"), target("quiver", 1, quiver, "Offhand1"), target("weapon", 1, uniqueBow, "Weapon1"),
+  target("ring", 1, "<s>{Prioritize life and resistances; use any ring.}", "Ring1"),
+], skills: [gem("PoisonBurstArrow", 1), gem("HeraldOfPlague", 1), { id: "Metadata/Items/Gem/SkillGemAscendancyIntoTheBreach", level_interval: [1, 100] }],
+passiveNodes: ["AscendancyMonk3Notable6_Choice"] };
+poisonStage.raw = { skills: poisonStage.skills };
+const targets = Guide.stageTargets(poisonStage);
+assert.deepEqual(targets.map(t => t.name), ["Runeforged Feathered Sandals", "Toxic Quiver", "Splinterheart"], "advice-only entries are not item bases");
+assert.ok(targets.every(t => !/[<>{}]|rgb/.test([t.name, ...t.stats].join(" "))), "no markup or RGB tags reach the report");
+assert.deepEqual(targets[0].stats, ["#% increased Movement Speed", "# to maximum Life"], "only TOP stats are must-haves");
+assert.deepEqual([targets[2].unique, targets[2].optional], [true, true]);
+console.log("  PASS: marked-up guides give item bases, not notes or tags");
+
+const poisonReport = Guide.build({
+  profile: { focus: { poison: true }, stages: { s: { data: poisonStage } } }, stageKey: "s", playerLevel: 19,
+  equipped: [
+    { slot: "boots", item: item("Blood Sole", 15, "Mail Sabatons", "15% increased Movement Speed", "+27 to maximum Life") },
+    { slot: "quiver", item: item("Horror Impaler", 12, "Fire Quiver", "Adds 1 to 21 Lightning damage to Attacks") },
+    { slot: "weapon", item: item("Horror Twine", 12, "Warden Bow", "27% increased Physical Damage") },
+  ],
+  pobBuild: { stats: { ascendancy: "" }, skillGroups: [{ name: "Poisonburst Arrow", supports: [] }], passiveNodes: ["1"] },
+});
+const [boots2, quiver2] = poisonReport.gear;
+assert.equal(boots2.status, "done", "15% movement speed meets the guide's movement speed target");
+assert.ok(!poisonReport.steps.some(step => /movement speed/i.test(step)));
+assert.deepEqual(quiver2.checks.map(c => [c.state, c.hitOnly]), [["met", true], ["missing", false]], "lightning does not count as poisonable damage");
+assert.ok(!poisonReport.steps.some(step => /cold/i.test(step)), "a poison build is not told to get cold damage");
+assert.equal(poisonReport.gear[2].status, "done", "an optional unique is not a must-have");
+console.log("  PASS: poison builds are not sent after elemental damage; covered movement speed is left alone");
+
+const [burst, herald, breach] = poisonReport.skills;
+assert.equal(burst.state, "done");
+assert.deepEqual([herald.state, herald.level, herald.lockedReason], ["later", 26, "level"], "Herald of Plague needs a level 8 gem");
+assert.deepEqual([breach.state, breach.lockedReason], ["later", "ascendancy"]);
+assert.ok(!poisonReport.steps.some(step => /Herald of Plague|Into the Breach/.test(step)), "locked skills are not recommended");
+assert.equal(Guide.skillUnlockLevel("SkillGemPoisonBurstArrow"), 1);
+assert.equal(Guide.hasAscended({ stats: { ascendancy: "Acolyte of Chayula" } }), true);
+assert.equal(Guide.hasAscended({ stats: { ascendancy: "None" } }), false);
+console.log("  PASS: skills wait for their gem level and the ascendancy");
+
+const app2 = load("app.js", ["inferBuildFocus", "flatDamageTerm", "movementSpeedCovered"]);
+const poisonFocus = app2.inferBuildFocus("Poisonburst Arrow Toxic Growth Herald of Plague Toxic Quiver Adds # to # Cold damage to Attacks #% increased damage per active minion");
+assert.deepEqual([poisonFocus.poison, poisonFocus.chaos, poisonFocus.cold, poisonFocus.bow], [true, true, false, true]);
+assert.equal(app2.flatDamageTerm(poisonFocus), "Flat physical/chaos damage");
+assert.deepEqual([app2.movementSpeedCovered(15, 19), app2.movementSpeedCovered(10, 19), app2.movementSpeedCovered(15, 70)], [true, false, false]);
+console.log("  PASS: poison builds are detected from skills, not from guide mod lists");

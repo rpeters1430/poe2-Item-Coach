@@ -1888,6 +1888,44 @@ function campaignResistPenalty(level) {
  * assumptions (-60% resists, a level 82 enemy, no quest rewards), so values that
  * would mislead campaign advice are corrected and `pobNotes` says how.
  */
+/**
+ * PoB's headline DPS mixes hits with damage over time. Poison, bleed and ignite
+ * builds need them apart: a poison build's hit DPS says little about its damage.
+ * Each value is null when PoB did not calculate it.
+ */
+function splitDps(raw) {
+  const amount = value => (Number.isFinite(value) ? Math.max(0, Math.round(value)) : null);
+  const extra = (total, withAilment) => (Number.isFinite(withAilment) && Number.isFinite(total) ? withAilment - total : NaN);
+  const pick = (direct, fallback) => (Number.isFinite(direct) ? amount(direct) : amount(fallback));
+  return {
+    hitDps: amount(raw.TotalDPS),
+    poisonDps: pick(raw.PoisonDPS, extra(raw.TotalDPS, raw.WithPoisonDPS)),
+    bleedDps: pick(raw.BleedDPS, extra(raw.TotalDPS, raw.WithBleedDPS)),
+    igniteDps: amount(raw.IgniteDPS),
+    dotDps: amount(raw.TotalDot),
+  };
+}
+
+/** The skill PoB calculated its DPS for: the Build's mainSocketGroup, in the active skill set. */
+function extractMainSkillFromXml(text) {
+  const index = Number(text.match(/<Build\b[^>]*\bmainSocketGroup="(\d+)"/i)?.[1] || 0);
+  if (!index) return "";
+  const skillsTag = text.match(/<Skills\b([^>]*)>([\s\S]*?)<\/Skills>/i);
+  if (!skillsTag) return "";
+  const activeSet = parseTagAttributes(skillsTag[1]).activeSkillSet;
+  const sets = [...skillsTag[2].matchAll(/<SkillSet\b([^>]*)>([\s\S]*?)<\/SkillSet>/gi)];
+  const scope = sets.length
+    ? (sets.find(set => parseTagAttributes(set[1]).id === activeSet) || sets[0])[2]
+    : skillsTag[2];
+  const skill = [...scope.matchAll(/<Skill\b[^>]*>([\s\S]*?)<\/Skill>/gi)][index - 1];
+  if (!skill) return "";
+  for (const gem of skill[1].matchAll(/<Gem\b([^>]*)/gi)) {
+    const attrs = parseTagAttributes(gem[1]);
+    if (!/support/i.test(`${attrs.skillId || ""} ${attrs.gemId || ""}`)) return attrs.nameSpec || attrs.name || "";
+  }
+  return "";
+}
+
 function extractPlayerStatsFromXml(text, level) {
   const raw = {};
   for (const match of text.matchAll(/<PlayerStat\b([^>]*)/gi)) {
@@ -1914,6 +1952,7 @@ function extractPlayerStatsFromXml(text, level) {
     dps: round(raw.FullDPS || raw.CombinedDPS || raw.TotalDPS),
     speed: Number.isFinite(raw.Speed) ? Number(raw.Speed.toFixed(2)) : null,
     spirit: round(raw.Spirit),
+    ...splitDps(raw),
   };
 
   if (Number.isFinite(raw.FireResist)) {
@@ -1968,6 +2007,7 @@ function extractPobStatsFromXml(xml) {
     ascendancy,
     ...attributes,
     ...extractPlayerStatsFromXml(text, level),
+    mainSkill: extractMainSkillFromXml(text),
     name: titleParts.length ? `${titleParts.join(" ")} [PoB]` : "Path of Building imported build"
   };
 }

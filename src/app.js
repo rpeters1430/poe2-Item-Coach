@@ -578,7 +578,7 @@ async function handleMobalyticsImport(opts = {}) {
 
 
 // Raise when PoB decoding changes so saved builds are decoded again.
-const POB_IMPORT_VERSION = 2;
+const POB_IMPORT_VERSION = 3; // 3: hit DPS and poison/bleed/ignite DPS are kept apart
 
 async function handlePobbImport() {
   const input = (pobbInput?.value || "").trim();
@@ -967,12 +967,17 @@ function extractMobalyticsPriorities(text, buildFocus = null) {
     add("weapon", "Bow/projectile damage fits the guide damage plan.");
     add("quiver", "Projectile or bow-skill damage is a strong quiver stat.");
   }
-  if (/cold|ice|freeze|chill/.test(lower)) {
+  if (focus.poison) {
+    if (!focus.unarmed) add("weapon", "Flat physical damage and poison chance feed the guide's poison plan.");
+    if (focus.bow) add("quiver", "Flat physical or chaos damage to attacks feeds poison; elemental damage does not.");
+    add("gloves", "Flat physical or chaos damage to attacks feeds poison.");
+  }
+  if (!focus.poison && /cold|ice|freeze|chill/.test(lower)) {
     if (!focus.unarmed) add("weapon", "Cold damage matches the guide's detected cold-damage plan.");
     if (focus.bow) add("quiver", "Cold/projectile attack scaling matches the guide.");
     add("gloves", "Cold damage is relevant because the guide uses cold skills or mechanics.");
   }
-  if (/lightning|shock|electrocute|conductive/.test(lower)) {
+  if (!focus.poison && /lightning|shock|electrocute|conductive/.test(lower)) {
     if (!focus.unarmed) add("weapon", "Lightning damage matches the guide's detected lightning plan.");
     add("gloves", "Lightning or elemental attack scaling is relevant to the guide.");
     add("ring", "Lightning or elemental attack scaling may be useful when defenses are covered.");
@@ -1271,7 +1276,8 @@ function extractLevelRange(name, data, fileName = "") {
 
 function normalizeInventorySlot(slot) {
   const text = String(slot.additional_text || slot.unique_name || slot.name || slot.base_item_name || "").replace(/^\s+|\s+$/g, "");
-  const name = slot.unique_name || slot.name || slot.base_item_name || text.split(/\r?\n/).find(Boolean) || slot.inventory_id || "Guide item";
+  const named = typeof GuideProgress !== "undefined" ? GuideProgress.guideItemName(text) : text.split(/\r?\n/).find(Boolean);
+  const name = slot.unique_name || slot.name || slot.base_item_name || named || slot.inventory_id || "Guide item";
   return {
     id: slot.inventory_id || "UnknownSlot",
     slot: mapInventoryIdToSlot(slot.inventory_id || "", text, name),
@@ -1373,9 +1379,16 @@ function cleanAscendancyName(id) {
 }
 
 function inferBuildFocus(text, options = {}) {
-  const lower = String(text || "").toLowerCase();
-  // "+11% to Cold Resistance" on guide gear does not make this a cold build.
-  const elements = lower.replace(/(?:(?:fire|cold|lightning|chaos)\s*(?:,|\/|&|and)?\s*)+res(?:ist(?:ance)?s?)?\b/g, " ");
+  const plain = typeof GuideProgress !== "undefined" ? GuideProgress.stripMarkup(text) : String(text || "");
+  const lower = plain.toLowerCase();
+  // "+11% to Cold Resistance" or "Adds # to # Cold damage to Attacks" on guide
+  // gear does not make this a cold build: the skills decide that.
+  const elements = lower
+    .replace(/(?:(?:fire|cold|lightning|chaos)\s*(?:,|\/|&|and)?\s*)+res(?:ist(?:ance)?s?)?\b/g, " ")
+    .replace(/adds\s+(?:[\d#]+|\([\d-]+\))\s+to\s+(?:[\d#]+|\([\d-]+\))\s+(?:fire|cold|lightning|chaos|physical)\s+damage/g, " ")
+    .replace(/\bto fire\b/g, " ");
+  // Poison is inflicted by physical and chaos hits, so these builds want those, not elemental damage.
+  const isPoison = /\b(poison\w*|plague\w*|toxic|virulen\w*|contagion)\b/i.test(elements);
 
   const isQuarterstaff = /\b(quarterstaff|quarterstaves|charged staff|storm wave|falling thunder|tempest bell|siphoning strike|whirling assault|flicker strike|rend)\b/i.test(lower) ||
     /quarterstaff strike/i.test(lower) ||
@@ -1398,7 +1411,8 @@ function inferBuildFocus(text, options = {}) {
     cold: /\b(ice|cold|frost|freeze|chill)\b/i.test(elements),
     lightning: /\b(lightning|shock|electrocute|conductive)\b/i.test(elements),
     fire: /\b(fire|ignite|burn|flame|pyro|infernal|sun|flamethrower)\b/i.test(elements),
-    chaos: /\b(chaos|poison|wither|decay|void)\b/i.test(elements),
+    chaos: isPoison || /\b(chaos|poison|wither|decay|void)\b/i.test(elements),
+    poison: Boolean(isPoison),
     physical: /\b(physical|bleed|puncture|lacerate|rupture)\b/i.test(lower),
     bow: Boolean(isBow),
     quiver: Boolean(isBow),
@@ -1432,9 +1446,23 @@ function getAllowedSlotsForFocus(focus) {
 // incidental added damage and resistances.
 function buildFocusText(stages) {
   return stages.map(stage => {
-    const weapons = stage.inventory.filter(i => ["weapon", "offhand", "quiver"].includes(i.slot) && !i.priorityOnly);
-    return `${stage.name} ${stage.skills.map(s => s.name).join(" ")} ${weapons.map(i => i.text).join(" ")}`;
+    // The second weapon set is a utility swap (e.g. a dagger just for Shroud).
+    const weapons = stage.inventory.filter(i => ["weapon", "offhand", "quiver"].includes(i.slot) && !i.priorityOnly && !/weapon2|offhand2/i.test(i.id || ""));
+    return `${stage.name} ${stage.skills.map(s => s.name).join(" ")} ${weapons.map(weaponFocusText).join(" ")}`;
   }).join(" ");
+}
+
+/**
+ * Marked-up guides (Maxroll-style) follow the weapon heading with notes and a
+ * wish list of mods; only the heading says what the weapon is.
+ */
+function weaponFocusText(item) {
+  const text = String(item.text || "");
+  if (!/<[a-z]+(?:\([^)]*\))?>\{/i.test(text) || typeof GuideProgress === "undefined") return text;
+  return GuideProgress.stripMarkup(text).split(/\r?\n/)
+    .map(line => line.trim())
+    .filter(line => /^(?:WEAPON SET \d+ - )?[A-Z][A-Z -]*(?:\([a-z]+\))?:/.test(line) || /^Base:/i.test(line))
+    .join(" ");
 }
 
 function createImportedProfile(stages) {
@@ -1617,6 +1645,14 @@ function buildImportedRules(stages, pobBuild = null, precomputedFocus = null) {
       { match: /energy shield/i, category: "synergy", points: 16, label: "armour-piece energy shield", note: "Hollow Palm gains critical chance from Energy Shield on equipped armour pieces." }
     );
   }
+  if (focus.poison) {
+    rules.unshift(
+      { match: /poison|damage over time|ailment magnitude|ailment duration/i, category: "synergy", points: 18, label: "poison scaling", note: "The imported build deals its damage with poison." },
+      { match: /adds .* physical damage|adds .* chaos damage/i, category: "synergy", points: 16, label: "poisonable flat damage", note: "Physical and chaos hits are what poison is built from." },
+      // First in the list so the cold/fire/lightning synergy rules do not fire for these lines.
+      { match: /adds .* (?:fire|cold|lightning) damage|(?:fire|cold|lightning) damage to attacks/i, category: "synergy", points: 2, label: "elemental hit damage", note: "Adds hit damage only: elemental damage does not poison. Prefer flat physical or chaos damage." }
+    );
+  }
   return rules;
 }
 
@@ -1641,7 +1677,7 @@ function summarizeFocus(stages) {
     return acc;
   }, new Set());
   const labelMap = {
-    cold: "Cold/Ice", lightning: "Lightning", fire: "Fire", chaos: "Chaos", physical: "Physical",
+    cold: "Cold/Ice", lightning: "Lightning", fire: "Fire", chaos: "Chaos", physical: "Physical", poison: "Poison",
     bow: "Bow", crossbow: "Crossbow", attack: "Attack", spell: "Spell", minion: "Minion", melee: "Melee",
     unarmed: "Unarmed", quarterstaff: "Quarterstaff", spirit: "Spirit"
   };
@@ -1663,7 +1699,7 @@ function renderStageDetails() {
     const supports = skill.supports.length ? ` <span class="muted">(${skill.supports.slice(0, 4).join(", ")})</span>` : "";
     return `<li>${escapeHtml(skill.name)}${supports}</li>`;
   }).join("");
-  const gear = data.inventory.slice(0, 14).map(item => `<li><strong>${escapeHtml(label(item.slot))}</strong>: ${escapeHtml(item.name)}</li>`).join("");
+  const gear = data.inventory.slice(0, 14).map(item => `<li><strong>${escapeHtml(label(item.slot))}</strong>: ${escapeHtml(guideItemLabel(item))}</li>`).join("");
   const priorityNotes = (data.priorityNotes || []).slice(0, 8).map(note => `<li>${escapeHtml(note)}</li>`).join("");
   const selectedSlotNotes = (data.prioritySlots?.[slotSelect.value] || []).map(note => `<li>${escapeHtml(note)}</li>`).join("");
 
@@ -1691,10 +1727,20 @@ function renderStageDetails() {
   `;
 }
 
+/** The item a guide inventory entry names, without markup or leading notes. */
+function guideItemLabel(item) {
+  if (item?.uniqueName) return item.uniqueName;
+  if (typeof GuideProgress === "undefined") return item?.name || "";
+  return GuideProgress.guideItemName(item?.text || item?.name) || `any ${label(item?.slot || "item").toLowerCase()}`;
+}
+
 function findTargetItem(stageData, slot, index = 0) {
   if (!stageData) return null;
   const targets = stageData.inventory.filter(item => item.slot === slot && !/^weapon2/i.test(item.id || ""));
-  return targets[index] || targets[0] || null;
+  const target = targets[index] || targets[0] || null;
+  if (!target || typeof GuideProgress === "undefined") return target;
+  // Guide text can open with a note or markup; show the item it actually names.
+  return { ...target, name: guideItemLabel(target) };
 }
 
 function loadGuideTargetForSlot() {
@@ -1725,6 +1771,13 @@ function convertGuideItemToPasteText(item) {
   const classMap = { weapon: weaponClass, quiver: "Quivers", helmet: "Helmets", body: "Body Armours", gloves: "Gloves", boots: "Boots", amulet: "Amulets", ring: "Rings", belt: "Belts", flask: "Flasks", charm: "Charms", offhand: "Shields" };
   const slotLabel = classMap[item.slot] || label(item.slot);
   const rarity = item.isUnique || item.uniqueName ? "Unique" : "Rare";
+  const guide = typeof GuideProgress !== "undefined" ? GuideProgress : null;
+  if (guide && /<[a-z]+(?:\([^)]*\))?>\{/i.test(item.text || "")) {
+    // Guide markup: keep the named base and the listed stats, drop notes and tags.
+    const name = item.uniqueName || guide.guideItemName(item.text) || item.name;
+    const stats = guide.stageTargets({ inventory: [{ ...item, priorityOnly: false }] })[0]?.stats || [];
+    return `Item Class: ${slotLabel}\nRarity: ${rarity}\n${name}\n--------\n${stats.join("\n")}`;
+  }
   const lines = item.text.split(/\r?\n/).map(line => line.replace(/^\d+\.\s*/, "")).filter(Boolean);
   const name = lines.shift() || item.name;
   return `Item Class: ${slotLabel}\nRarity: ${rarity}\n${name}\n--------\n${lines.join("\n")}`;
@@ -2420,9 +2473,14 @@ function buildNeededStats({ rows, equippedRows = [], futureRows = [], gearTotals
     }
   }
 
-  const totalFlatDamage = (gearTotals.addedColdAvg || 0) + (gearTotals.addedPhysicalAvg || 0) + (gearTotals.addedLightningAvg || 0) + (gearTotals.addedFireAvg || 0);
+  // Elemental hits do not poison, so a poison build only counts physical damage here.
+  const totalFlatDamage = focus.poison
+    ? (gearTotals.addedPhysicalAvg || 0)
+    : (gearTotals.addedColdAvg || 0) + (gearTotals.addedPhysicalAvg || 0) + (gearTotals.addedLightningAvg || 0) + (gearTotals.addedFireAvg || 0);
   if (equippedRows.length && totalFlatDamage < (isEarly ? 4 : isLate ? 18 : 9)) {
-    if (focus.quarterstaff) {
+    if (focus.poison) {
+      needs.push("Add more flat physical or chaos damage to attacks — those hits are what your poison is built from. Elemental flat damage adds hit damage only.");
+    } else if (focus.quarterstaff) {
       needs.push("Add more flat physical, lightning, or cold damage to attacks on your quarterstaff, rings, or gloves.");
     } else if (focus.bow) {
       needs.push("Add more flat elemental or physical damage to attacks on weapon, quiver, rings, or gloves.");
@@ -2472,14 +2530,16 @@ function buildShoppingList(profile, stageKey, rows, playerLevel = 1) {
       belt: isEarly ? ["Life", "Strength / attributes", "Modest resistance"] : ["Life", "Resistance", "Strength"],
     };
   } else if (isBowBuild) {
+    const flat = flatDamageTerm(focus);
+    const typed = focus.poison ? "Poison chance / magnitude" : focus.cold ? "Cold damage to attacks" : "Elemental damage to attacks";
     defaults = {
-      weapon: nonCrit ? ["Flat physical/cold damage to attacks", "+Level to Projectile Skills", "Attack speed", "Bow/projectile damage"] : ["+Level to Projectile Skills", "Cold damage to attacks", "Critical damage bonus", "Attack speed"],
-      quiver: nonCrit ? ["Flat cold/physical damage to attacks", "+Level to Projectile Skills", "Attack speed", "Life or resistance"] : ["+Level to Projectile Skills", "Cold damage to attacks", "Attack speed", "Life or resistance"],
+      weapon: nonCrit ? [`${flat} to attacks`, "+Level to Projectile Skills", "Attack speed", "Bow/projectile damage"] : ["+Level to Projectile Skills", typed, "Critical damage bonus", "Attack speed"],
+      quiver: nonCrit ? [`${flat} to attacks`, "+Level to Projectile Skills", "Attack speed", "Life or resistance"] : ["+Level to Projectile Skills", typed, "Attack speed", "Life or resistance"],
       helmet: isEarly ? ["Life", "Attributes if needed", "Light resistance"] : ["Life", "Resistance", "Attributes if gems/items are blocked"],
       body: isEarly ? ["Life", "Strong defensive base", "Light resistance"] : ["Life", "Strong defensive base", "Resistance"],
-      gloves: ["Flat cold damage to attacks", "Attack speed", "Life or resistance"],
+      gloves: [`${flat} to attacks`, "Attack speed", "Life or resistance"],
       boots: ["Movement speed (top leveling priority)", "Life", "Resistance"],
-      ring: isEarly ? ["Flat cold/lightning damage to attacks", "Life", "Attributes", "Modest resistance"] : ["Flat cold or lightning damage to attacks", "Resistance", "Attributes"],
+      ring: isEarly ? [`${flat} to attacks`, "Life", "Attributes", "Modest resistance"] : [`${flat} to attacks`, "Resistance", "Attributes"],
       amulet: isEarly ? ["Attributes for skills", "+Level to Projectile Skills", "Flat damage", "Life"] : ["+Level to Projectile Skills", "Attributes", "Resistance"],
       belt: isEarly ? ["Life", "Strength if needed", "Modest resistance"] : ["Life", "Resistance", "Strength if needed"],
     };
@@ -2502,11 +2562,38 @@ function buildShoppingList(profile, stageKey, rows, playerLevel = 1) {
   const allowedSlots = new Set(getAllowedSlotsForFocus(focus));
   const rawSlots = rows.map(row => row.slot).filter(slot => allowedSlots.has(slot) && (defaults[slot] || guide[slot]));
   const slots = [...new Set(rawSlots)];
+  const bootSpeed = equippedMovementSpeed(rows);
   return slots.map(slot => {
     let items = mergeShoppingTerms([...(guide[slot] || []), ...(defaults[slot] || [])]);
     if (nonCrit) items = items.filter(item => !/critical|crit/i.test(item));
+    if (focus.poison) items = items.filter(item => !/\b(?:cold|fire|lightning)\b/i.test(item) || /resist/i.test(item));
+    if (slot === "boots" && movementSpeedCovered(bootSpeed, lvl)) {
+      items = items.filter(item => !/movement speed|move speed/i.test(item));
+      items.push(`Keep at least ${bootSpeed}% movement speed when you replace these boots`);
+    }
     return { slot, items: items.slice(0, 4) };
   });
+}
+
+/** The flat damage a build wants on gear, by what its skills scale. */
+function flatDamageTerm(focus) {
+  if (focus?.poison) return "Flat physical/chaos damage";
+  if (focus?.cold) return "Flat cold/physical damage";
+  if (focus?.lightning) return "Flat lightning/physical damage";
+  if (focus?.fire) return "Flat fire/physical damage";
+  return "Flat physical damage";
+}
+
+/** Movement speed on the boots in the report rows, in percent. */
+function equippedMovementSpeed(rows) {
+  const boots = (rows || []).find(row => row.slot === "boots" && row.entry);
+  const text = String(boots?.entry?.scored?.item?.raw || (boots?.entry?.scored?.item?.lines || []).join("\n"));
+  return Number(text.match(/(\d+)%\s+increased\s+Movement\s+Speed/i)?.[1] || 0);
+}
+
+/** Campaign boots are fine at 15%; maps want more. */
+function movementSpeedCovered(speed, level) {
+  return Number(speed) >= (Number(level) >= 65 ? 25 : 15);
 }
 
 function mergeShoppingTerms(items) {
@@ -2567,7 +2654,7 @@ function buildExportText(report) {
     const st = pb.stats || {};
     const r = st.resistances || {};
     lines.push(`pobb.in import: ${pb.name || "imported build"}`);
-    lines.push(`pobb.in visible stats: Life ${st.life ?? "—"}, ES ${st.es ?? "—"}, eHP ${st.eHP ?? "—"}, DPS ${st.dps ?? "—"}, Res Fire ${r.fire ?? "—"}% / Cold ${r.cold ?? "—"}% / Lightning ${r.lightning ?? "—"}% / Chaos ${r.chaos ?? "—"}%`);
+    lines.push(`pobb.in visible stats: Life ${st.life ?? "—"}, ES ${st.es ?? "—"}, eHP ${st.eHP ?? "—"}, DPS ${describeDps(st)}, Res Fire ${r.fire ?? "—"}% / Cold ${r.cold ?? "—"}% / Lightning ${r.lightning ?? "—"}% / Chaos ${r.chaos ?? "—"}%`);
   }
   lines.push("");
   lines.push("Gear affix totals (currently equippable items only; pobb.in visible stats are final character stats):");
@@ -2722,6 +2809,14 @@ function deserializeProfile(raw) {
     for (const item of allStages.flatMap(stage => stage?.inventory || [])) {
       if (item.raw) item.slot = mapInventoryIdToSlot(item.id, item.text, item.name);
     }
+    if (p.imported && !p.source && p.importedStages?.length) {
+      // Re-derive focus and scoring from the stored guide so detection fixes
+      // apply to saved builds without a re-import.
+      const fresh = createImportedProfile(p.importedStages);
+      p.focus = fresh.focus;
+      p.statRules = fresh.statRules;
+      p.slotRules = fresh.slotRules;
+    }
     if (Array.isArray(p.statRules)) {
       p.statRules = p.statRules.map(r => ({
         ...r,
@@ -2756,8 +2851,10 @@ function loadSession() {
   if (data.pobbInput && pobbInput) pobbInput.value = data.pobbInput;
   if (data.pobbBuild) { window.currentPobbBuild = data.pobbBuild; if (pobbSummary) pobbSummary.innerHTML = renderPobbSummary(data.pobbBuild); }
   
+  let focusRefreshed = false;
   if (data.importedProfile) {
     const profile = deserializeProfile(data.importedProfile);
+    focusRefreshed = Boolean(profile) && JSON.stringify(profile.focus) !== JSON.stringify(data.importedProfile.focus);
     if (profile) {
       if (data.buildKey === "importedBuild" || (!data.buildKey && profile.imported)) {
         BUILD_PROFILES.importedBuild = profile;
@@ -2790,6 +2887,8 @@ function loadSession() {
   renderStageDetails();
   refreshEquipmentFromPaste({ runReport: true, silent: true });
   setExportStatus("Session loaded.", "good");
+  // The overlay reads the saved profile, so write back a corrected build focus.
+  if (focusRefreshed) saveSession();
   return repairOldImports(data);
 }
 
@@ -3034,14 +3133,9 @@ function analyzeBuildHealth() {
   const gearTotals = aggregateGearTotals(equippedRows.map(row => row.entry));
   const neededStats = buildNeededStats({ rows, equippedRows, futureRows, gearTotals, requirementProblems, profile, stageKey, playerLevel, playerAttrs });
   const shoppingList = buildShoppingList(profile, stageKey, rows, playerLevel);
-  for (const group of shoppingList) {
-    const wanted = GuideProgress.stageTargets(stage?.data).filter(t => t.slot === group.slot && !t.secondSet);
-    const items = [...new Set(wanted.flatMap(t => (t.unique ? [t.name] : t.stats)))];
-    if (items.length) group.items = items;
-  }
   const resistanceGaps = buildResistanceGapReport(window.currentPobbBuild, playerLevel);
   const fixSlots = buildFixSlotsReport(window.currentPobbBuild, rows, playerLevel, profile);
-  const pobbWarnings = pobbWarningsForReport(window.currentPobbBuild, playerLevel);
+  const pobbWarnings = pobbWarningsForReport(window.currentPobbBuild, playerLevel, profile.focus);
   const guideProgress = typeof GuideProgress !== "undefined" ? GuideProgress.build({
     profile,
     stageKey,
@@ -3049,7 +3143,17 @@ function analyzeBuildHealth() {
     equipped: rows.filter(row => row.entry).map(row => ({ slot: row.slot, item: row.entry.scored.item })),
     pobBuild: window.currentPobbBuild,
     slotLabel: label,
+    focus: profile.focus,
   }) : null;
+  // Where the guide lists stats for a slot, shop only for what is still missing.
+  for (const group of shoppingList) {
+    const targets = (guideProgress?.gear || []).filter(t => t.slot === group.slot && t.status !== "later");
+    if (!targets.length) continue;
+    const items = [...new Set(targets.flatMap(t => (t.unique
+      ? (t.status === "done" ? [] : [t.name])
+      : t.checks.filter(c => c.state !== "met" && !c.hitOnly).map(c => c.text))))];
+    group.items = items.length ? items : ["Has what the guide asks for. Upgrade only for more life or resistances."];
+  }
   const nextSteps = [...pobbWarnings.slice(0, 2), ...buildNextSteps(rows, equippedRows, futureRows, requirementProblems, missing, profile, stageKey, playerLevel, playerAttrs)].slice(0, 6);
 
   // Authoritative Recommendation Engine 4-Decisions pipeline & 5-dimension evaluation
@@ -3072,7 +3176,7 @@ function analyzeBuildHealth() {
         row.dimensions = recEngine.evaluateItemDimensions(row.entry.scored.item, row.slot, decisions.context);
         const check = guideProgress?.gear.find(t => t.slot === row.slot && t.itemName === row.entry.scored.item.name);
         if (check) {
-          row.guideTarget = { ...row.guideTarget, name: check.name };
+          row.guideTarget = { ...row.guideTarget, name: check.name || row.guideTarget?.name };
           if (check.status === "open" && row.dimensions.replaceUrgency === "Locked In") row.dimensions.replaceUrgency = "Serviceable";
         }
       }
@@ -3108,9 +3212,9 @@ function healthAdviceForSlot(slot, scored, profile = null) {
     const itemRaw = scored?.item?.raw || scored?.item?.text || scored?.raw || "";
     const msMatch = String(itemRaw).match(/(\d+)%\s+increased\s+Movement\s+Speed/i);
     const ms = msMatch ? parseInt(msMatch[1], 10) : 0;
-    if (ms > 0 && ms <= 10) return "10% movement speed is better than before, but upgrading to 15–20%+ will make campaign navigation much faster. Look for boots with higher speed, life, and resists.";
-    if (resScore <= 0) return "Good mobility. Look for resistance on boots too — they can carry 2 resistances + movement speed.";
-    return "Solid boots. Upgrade when you find one with 15–20%+ movement speed or more life.";
+    if (ms > 0 && ms < 15) return `${ms}% movement speed is better than none, but 15–20%+ will make campaign navigation much faster. Look for boots with higher speed, life, and resists.`;
+    if (resScore <= 0) return `Movement speed is covered (${ms}%). Next, look for resistance on boots — keep at least ${ms}% speed when you replace them.`;
+    return `Movement speed is covered (${ms}%). Replace these only for more life or resistances, keeping at least ${ms}% speed.`;
   }
   if (slot === "amulet") return resScore <= 0 ? "Amulets can fix attributes and add resistance — look for attributes + 1–2 resists." : "Good amulet. Upgrade path: higher attributes or capped resistance.";
   if (slot === "body" && defScore <= 0 && resScore <= 0) return "Body armour is a primary defensive slot — should carry life + 2 elemental resistances.";
@@ -3121,11 +3225,11 @@ function healthAdviceForSlot(slot, scored, profile = null) {
     }
     if (dmgScore < 15) {
       return focus.bow
-        ? "Upgrade weapon for flat cold/physical damage, attack speed, or bow scaling."
+        ? `Upgrade weapon for ${flatDamageTerm(focus).toLowerCase()}, attack speed, or bow scaling.`
         : "Upgrade weapon for flat damage, attack speed, or melee scaling.";
     }
   }
-  if (slot === "quiver" && dmgScore < 15) return "Upgrade quiver for flat cold/physical damage, attack speed, or projectile scaling. Quiver sets your damage ceiling alongside your bow.";
+  if (slot === "quiver" && dmgScore < 15) return `Upgrade quiver for ${flatDamageTerm(focus).toLowerCase()}, attack speed, or projectile scaling. Quiver sets your damage ceiling alongside your bow.`;
   if (slot === "gloves" && dmgScore < 15) return "Gloves can carry flat attack damage + attack speed — offense and resistance fixes in one slot.";
 
   const issues = [];
@@ -3210,8 +3314,8 @@ function buildNextSteps(rows, equippedRows = [], futureRows = [], requirementPro
     const nonCrit = isNonCritStageContext(profile, stageKey);
     const damageUpgradeHint = isBowBuild2
       ? (nonCrit
-        ? `Upgrade ${label(damageWeak.slot)} for flat physical/cold damage to attacks, attack speed, or +Level to Projectile Skills.`
-        : `Upgrade ${label(damageWeak.slot)} for +Level to Projectile Skills, cold damage to attacks, or critical stats.`)
+        ? `Upgrade ${label(damageWeak.slot)} for ${flatDamageTerm(focus).toLowerCase()} to attacks, attack speed, or +Level to Projectile Skills.`
+        : `Upgrade ${label(damageWeak.slot)} for +Level to Projectile Skills, ${focus.poison ? "poison chance or magnitude" : focus.cold ? "cold damage to attacks" : "flat damage to attacks"}, or critical stats.`)
       : `Upgrade ${label(damageWeak.slot)} for better flat damage, attack speed, or damage scaling.`;
     steps.push(guideNote ? `${label(damageWeak.slot)}: ${guideNote}` : damageUpgradeHint);
   }
@@ -3474,15 +3578,15 @@ function renderGuideProgress(guide) {
   const gearRows = guide.gear.map(t => `<tr>
     <td>${escapeHtml(label(t.slot))}</td>
     <td>${escapeHtml(t.itemName || "—")}</td>
-    <td>${escapeHtml(t.name)}${t.level > 1 ? ` <span class="muted">(level ${t.level})</span>` : ""}</td>
-    <td>${t.checks.map(c => `${mark(c.state)} ${escapeHtml(c.text)}${c.state === "low" ? ` <span class="muted">(yours: ${c.have})</span>` : ""}`).join("<br>") || "—"}</td>
+    <td>${escapeHtml(t.name || "Any base")}${t.optional ? ` <span class="muted">(optional)</span>` : ""}${t.level > 1 ? ` <span class="muted">(level ${t.level})</span>` : ""}</td>
+    <td>${t.checks.map(c => `${mark(c.state)} ${escapeHtml(c.text)}${c.state === "low" ? ` <span class="muted">(yours: ${c.have})</span>` : ""}${c.hitOnly ? ` <span class="muted">(hit damage only: elemental damage does not poison)</span>` : ""}`).join("<br>") || "—"}</td>
     <td>${escapeHtml(t.status === "later" ? `At level ${t.level}` : t.status === "done" && t.olderBase ? "Better base available" : status[t.status])}</td>
   </tr>`).join("");
   const skillRows = guide.skills.map(s => `<tr>
     <td>${escapeHtml(s.name)}</td>
     <td>${s.supports.map(x => `${mark(x.state)} ${escapeHtml(x.name)}${x.state === "low" ? ` <span class="muted">(yours: ${escapeHtml(x.have)})</span>` : ""}`).join("<br>") || "—"}</td>
     <td>${escapeHtml(s.otherSupports.join(", ") || "—")}</td>
-    <td>${escapeHtml(s.state === "later" ? `At level ${s.level}` : skillStatus[s.state])}</td>
+    <td>${escapeHtml(s.state !== "later" ? skillStatus[s.state] : s.lockedReason === "ascendancy" ? "After your ascendancy trial" : `Unlocks at level ${s.level}`)}</td>
   </tr>`).join("");
   const p = guide.passives;
   const next = guide.next;
@@ -3494,11 +3598,11 @@ function renderGuideProgress(guide) {
     ${gearRows ? `<h4>Gear</h4><table class="slot-table"><thead><tr><th>Slot</th><th>Yours</th><th>Guide item</th><th>Guide stats</th><th>Status</th></tr></thead><tbody>${gearRows}</tbody></table>` : ""}
     ${skillRows ? `<h4>Skills</h4><table class="slot-table"><thead><tr><th>Skill</th><th>Guide supports</th><th>Your other supports</th><th>Status</th></tr></thead><tbody>${skillRows}</tbody></table>
     ${guide.extraSkills.length ? `<p class="mini-note">You also use: ${escapeHtml(guide.extraSkills.join(", "))}. The guide does not list these for this stage.</p>` : ""}` : `<p class="mini-note">Import your PoB or poe.ninja code to compare skills and passives.</p>`}
-    ${p ? `<h4>Passives</h4><p class="mini-note">You have ${p.have} of the ${p.total} passives the guide takes by the end of this stage.${p.missingMajor.length ? ` Notables still to take: ${escapeHtml(p.missingMajor.join(", "))}.` : ""}${p.extraCount ? ` ${p.extraCount} of your passives are not in this or any later stage${p.extraMajor.length ? ` (including ${escapeHtml(p.extraMajor.join(", "))})` : ""}.` : ""}</p>` : ""}
+    ${p ? `<h4>Passives</h4><p class="mini-note">You have ${p.have} of the ${p.total} passives the guide takes by the end of this stage.${p.missingMajor.length ? ` Notables still to take: ${escapeHtml(p.missingMajor.join(", "))}.` : ""}${p.lockedAscendancy?.length ? ` Ascendancy notables for after your first trial: ${escapeHtml(p.lockedAscendancy.join(", "))}.` : ""}${p.extraCount ? ` ${p.extraCount} of your passives are not in this or any later stage${p.extraMajor.length ? ` (including ${escapeHtml(p.extraMajor.join(", "))})` : ""}.` : ""}</p>` : ""}
     ${next ? `<h4>Coming up: ${escapeHtml(next.label)}</h4><ul>
       ${next.newSkills.length ? `<li>New skills: ${escapeHtml(next.newSkills.join(", "))}</li>` : ""}
       ${next.newPassives.length ? `<li>New notables: ${escapeHtml(next.newPassives.join(", "))}</li>` : ""}
-      ${next.gear.map(t => `<li>${escapeHtml(label(t.slot))}${t.secondSet ? " (second weapon set)" : ""}: ${escapeHtml(t.name)}${t.level > 1 ? ` (level ${t.level})` : ""}${t.stats.length ? `: ${escapeHtml(t.stats.join(", "))}` : ""}</li>`).join("")}
+      ${next.gear.map(t => `<li>${escapeHtml(label(t.slot))}${t.secondSet ? " (second weapon set)" : ""}: ${escapeHtml(t.name || "any base")}${t.level > 1 ? ` (level ${t.level})` : ""}${t.stats.length ? `: ${escapeHtml(t.stats.join(", "))}` : ""}</li>`).join("")}
     </ul>` : ""}
   </article>`;
 }
@@ -3581,10 +3685,32 @@ function renderHealthReport({ guideProgress = null, profile, stage, playerLevel,
 
 
 
-function pobbWarningsForReport(build, playerLevel = 1) {
+/** PoB's DPS with hits and damage over time apart, e.g. "Hit 88 · Poison 140 (Poisonburst Arrow)". */
+function describeDps(stats = {}) {
+  const parts = [];
+  if (Number.isFinite(stats.hitDps)) parts.push(`Hit ${stats.hitDps}`);
+  for (const [key, name] of [["poisonDps", "Poison"], ["bleedDps", "Bleed"], ["igniteDps", "Ignite"]]) {
+    if (stats[key] > 0) parts.push(`${name} ${stats[key]}`);
+  }
+  const text = parts.length ? parts.join(" · ") : String(stats.dps ?? "—");
+  return stats.mainSkill ? `${text} (${stats.mainSkill})` : text;
+}
+
+/** A poison build judged by hit DPS gets the wrong advice; say which number PoB shows. */
+function dpsWarningForFocus(stats = {}, focus = null) {
+  if (!focus?.poison || !(Number(stats.dps) > 0)) return "";
+  if (stats.poisonDps > 0) return "";
+  const skill = stats.mainSkill ? `${stats.mainSkill}, PoB's main skill` : "PoB's main skill";
+  return Number.isFinite(stats.hitDps)
+    ? `PoB's DPS (${stats.dps}) is hit damage from ${skill}, with no poison counted. Make your poison skill the main skill in PoB to see poison DPS; until then, judge damage upgrades by flat physical/chaos damage and poison stats, not this number.`
+    : `PoB's DPS (${stats.dps}) may be hit damage only. Poison is damage over time, so judge damage upgrades by flat physical/chaos damage and poison stats, not this number.`;
+}
+
+function pobbWarningsForReport(build, playerLevel = 1, focus = null) {
   const stats = build?.stats || {};
   const res = stats.resistances || {};
   const warnings = [];
+
   const level = Number(playerLevel || stats.level || 1);
   const targetInfo = getLevelResistTarget(level);
 
@@ -3654,7 +3780,9 @@ function pobbWarningsForReport(build, playerLevel = 1) {
     warnings.push("pobb.in imported gear names, but full item affixes were not decoded. Overlay comparisons may use saved/manual gear until full item text is available.");
   }
 
-  return [...new Set(warnings)].slice(0, 8);
+  // Last, so resistance and life problems stay first in "next steps".
+  const dpsWarning = dpsWarningForFocus(stats, focus);
+  return [...new Set(warnings)].slice(0, dpsWarning ? 7 : 8).concat(dpsWarning ? [dpsWarning] : []);
 }
 
 function renderPobbMiniCard(build) {
@@ -3666,7 +3794,7 @@ function renderPobbMiniCard(build) {
     <p class="subtitle small"><strong>${escapeHtml(build?.name || "pobb.in imported build")}</strong></p>
     <div class="totals-grid">
       <div class="total-pill"><span>Life / ES / eHP</span><strong>${escapeHtml(stats.life ?? "—")} / ${escapeHtml(stats.es ?? "—")} / ${escapeHtml(stats.eHP ?? "—")}</strong></div>
-      <div class="total-pill"><span>DPS / Hit</span><strong>${escapeHtml(stats.dps ?? "—")} / ${escapeHtml(stats.hitChance ?? stats.pobHitChance ?? "—")}%</strong></div>
+      <div class="total-pill"><span>DPS / Hit chance</span><strong>${escapeHtml(describeDps(stats))} / ${escapeHtml(stats.hitChance ?? stats.pobHitChance ?? "—")}%</strong></div>
       <div class="total-pill"><span>Resists</span><strong>F ${escapeHtml(r.fire ?? "—")}% / C ${escapeHtml(r.cold ?? "—")}% / L ${escapeHtml(r.lightning ?? "—")}% / Ch ${escapeHtml(r.chaos ?? "—")}%</strong></div>
       <div class="total-pill"><span>Attributes</span><strong>Str ${escapeHtml(stats.str ?? "—")} / Dex ${escapeHtml(stats.dex ?? "—")} / Int ${escapeHtml(stats.int ?? "—")}</strong></div>
       <div class="total-pill"><span>Spirit</span><strong>${escapeHtml(stats.spirit ?? "—")}</strong></div>
@@ -3714,6 +3842,11 @@ if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     BUILD_PROFILES,
     inferBuildFocus,
+    buildFocusText,
+    flatDamageTerm,
+    describeDps,
+    dpsWarningForFocus,
+    movementSpeedCovered,
     getAllowedSlotsForFocus,
     buildImportedRules,
     defaultQuarterstaffRules,
