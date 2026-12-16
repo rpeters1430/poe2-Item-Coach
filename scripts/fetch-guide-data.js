@@ -24,6 +24,19 @@ function parseGems(lua) {
   return gems;
 }
 
+// { gem id: tier } for skill gems only. A skill of tier N is cut from an uncut
+// skill gem of level N, whose character level requirement is GEM_LEVEL_REQUIREMENT.
+function parseGemTiers(lua) {
+  const tiers = {};
+  for (const block of lua.matchAll(/\n\t\["([^"]+)"\] = \{([\s\S]*?)\n\t\},/g)) {
+    const id = block[2].match(/\n\t\tgameId = "([^"]+)"/)?.[1]?.split("/").pop();
+    const tier = Number(block[2].match(/\n\t\tTier = (\d+)/)?.[1] || 0);
+    const support = /\n\t\tgemType = "Support"/.test(block[2]) || /^SupportGem/.test(id || "");
+    if (id && tier > 1 && !support && !(id in tiers)) tiers[id] = tier;
+  }
+  return tiers;
+}
+
 // { stringId: [node number, name, 1 if notable/keystone] }
 function parsePassives(lua) {
   const passives = {};
@@ -57,7 +70,9 @@ async function fetchText(url) {
 
 async function main() {
   const tree = process.argv[2] || "1_0";
-  const gems = parseGems(await fetchText(`${BASE}/Data/Gems.lua`));
+  const gemsLua = await fetchText(`${BASE}/Data/Gems.lua`);
+  const gems = parseGems(gemsLua);
+  const gemTiers = parseGemTiers(gemsLua);
   const passives = parsePassives(await fetchText(`${BASE}/TreeData/${tree}/tree.lua`));
   const weapons = {};
   for (const file of ["axe", "bow", "claw", "crossbow", "dagger", "flail", "mace", "spear", "staff", "sword", "talisman", "traptool"]) {
@@ -75,6 +90,9 @@ async function main() {
   gems: {
 ${lines(gems)}
   },
+  gemTiers: {
+${lines(gemTiers)}
+  },
   passives: {
 ${lines(passives)}
   },
@@ -87,4 +105,4 @@ ${lines(weapons)}
 }
 
 if (require.main === module) main().catch(error => { console.error(error.message); process.exit(1); });
-module.exports = { parseGems, parsePassives, parseWeapons };
+module.exports = { parseGems, parseGemTiers, parsePassives, parseWeapons };

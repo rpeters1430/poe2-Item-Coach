@@ -399,7 +399,7 @@ console.log("5. Testing build health coaching for Level 20 Quarterstaff Monk..."
   assert.ok(!weaponAdvice.includes("quiver"), "Weapon advice must NOT mention quiver");
 
   const bootAdvice = healthAdviceForSlot("boots", rows.find(r => r.slot === "boots").entry.scored, profile);
-  assert.ok(bootAdvice.includes("10% movement speed is better than before, but upgrading to 15–20%+"), "Must give calibrated boot speed advice");
+  assert.ok(bootAdvice.includes("10% movement speed is better than none, but 15–20%+"), "Must give calibrated boot speed advice");
 
   // 5d. Next Steps
   const steps = buildNextSteps(rows, equippedRows, [], [], [], profile, stageKey, playerLevel, playerAttrs);
