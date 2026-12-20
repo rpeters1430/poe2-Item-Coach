@@ -11,7 +11,7 @@ const mainCode = fs.readFileSync(path.join(__dirname, "../src/main.js"), "utf8")
 const sandbox = {};
 vm.createContext(sandbox);
 vm.runInContext(["decodeXmlEntities", "parseTagAttributes", "parseNumberText", "extractAttributesFromDecodedPob",
-  "campaignResistPenalty", "extractPlayerStatsFromXml", "extractPobStatsFromXml", "mergePobbResults"]
+  "campaignResistPenalty", "splitDps", "extractMainSkillFromXml", "extractPlayerStatsFromXml", "extractPobStatsFromXml", "mergePobbResults"]
   .map(name => mainCode.match(new RegExp(`function ${name}\\s*\\([\\s\\S]*?\\n}`))[0]).join("\n"), sandbox);
 
 const values = {
@@ -50,3 +50,15 @@ assert.equal(merged.stats.life, 495);
 assert.equal(merged.stats.speed, 1.7);
 assert.equal("hitChance" in merged.stats, false);
 console.log("  PASS: blank pobb.in page values do not erase decoded stats");
+
+const poison = stats(25, "", { TotalDPS: 87.6, WithPoisonDPS: 230.4, CombinedDPS: 230.4, TotalDot: 0 });
+assert.deepEqual([poison.dps, poison.hitDps, poison.poisonDps, poison.bleedDps], [230, 88, 143, null]);
+assert.equal(stats(25, "", { TotalDPS: 50, PoisonDPS: 12 }).poisonDps, 12);
+console.log("  PASS: hit DPS and poison DPS are kept apart");
+
+const skillsXml = `<PathOfBuilding2><Build level="19" mainSocketGroup="2"></Build><Skills activeSkillSet="1"><SkillSet id="1">
+<Skill enabled="true"><Gem nameSpec="Bow Shot" skillId="BowShotPlayer"/></Skill>
+<Skill enabled="true"><Gem nameSpec="Bursting Plague" skillId="SupportBurstingPlaguePlayer"/><Gem nameSpec="Poisonburst Arrow" skillId="PoisonBurstArrowPlayer"/></Skill>
+</SkillSet></Skills></PathOfBuilding2>`;
+assert.equal(sandbox.extractMainSkillFromXml(skillsXml), "Poisonburst Arrow");
+console.log("  PASS: the skill PoB calculated DPS for is named");

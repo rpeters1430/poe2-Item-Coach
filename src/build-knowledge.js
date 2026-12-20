@@ -31,6 +31,21 @@
     return { type, url: url || "", available: Boolean(available), detail: detail || "" };
   }
 
+  // Guide text can carry display markup (<s>{...}, <rgb(r, g, b)>{...}) and open
+  // with a note instead of the item; GuideProgress knows how to read both.
+  function guideTools() {
+    if (typeof globalThis !== "undefined" && globalThis.GuideProgress) return globalThis.GuideProgress;
+    try { return typeof require === "function" ? require("./guide-progress.js") : null; } catch { return null; }
+  }
+
+  function compactTarget(item) {
+    const tools = guideTools();
+    const rawText = String(item.text || "");
+    const text = tools ? rawText.split(/\r?\n/).map(tools.cleanLine).filter(Boolean).join("\n") : rawText;
+    const name = item.uniqueName || (tools ? tools.guideItemName(rawText || item.name) : "") || (tools ? "" : item.name) || "Any base";
+    return { slot: item.slot || "other", name, text: text.slice(0, 600) };
+  }
+
   function compactStage(stage, key) {
     const data = stage?.data || stage || {};
     return {
@@ -41,11 +56,7 @@
       skills: uniqueStrings((data.skills || []).map(skill => skill?.name || skill?.id || skill), 40),
       passiveCount: Number(data.passiveCount || 0),
       passiveNodes: uniqueStrings(data.passiveNodes || [], 300),
-      equipmentTargets: (data.inventory || []).slice(0, 30).map(item => ({
-        slot: item.slot || "other",
-        name: item.name || item.id || "Target item",
-        text: String(item.text || "").slice(0, 600),
-      })),
+      equipmentTargets: (data.inventory || []).slice(0, 30).map(compactTarget),
       creatorInstructions: uniqueStrings(data.creatorInstructions || [], 40),
     };
   }

@@ -5,7 +5,7 @@
  */
 (function initGuideProgress(root, factory) {
   const data = typeof module === "object" && module.exports ? require("./poe2-guide-data.js") : root?.Poe2GuideData;
-  const api = factory(data || { gems: {}, passives: {}, weapons: {} });
+  const api = factory(data || { gems: {}, gemTiers: {}, passives: {}, weapons: {} });
   if (typeof module === "object" && module.exports) module.exports = api;
   if (root) root.GuideProgress = api;
 }(typeof globalThis !== "undefined" ? globalThis : this, function guideProgressFactory(data) {
@@ -14,30 +14,72 @@
   const SLOT_WEIGHT = { weapon: 5, body: 3, boots: 3, helmet: 2, gloves: 2, offhand: 2, quiver: 3, amulet: 2, ring: 2, belt: 2 };
   const TIERS = { Two: 2, Three: 3, Four: 4, Five: 5 };
 
-  // ── Item stats ──────────────────────────────────────────────────────────────
+  // Character level needed for each skill gem level (PoB skill data, gem levels 1-20).
+  const GEM_LEVEL_REQUIREMENT = [1, 3, 6, 10, 14, 18, 22, 26, 31, 36, 41, 46, 52, 58, 64, 66, 72, 78, 84, 90];
 
-  function cleanLine(line) {
-    return String(line || "").replace(/\{[^}]*\}/g, "").replace(/^\s*\d+\.\s+/, "").replace(/\((implicit|crafted|enchant|rune|fractured)\)/gi, "").trim();
+  // ── Guide markup ────────────────────────────────────────────────────────────
+
+  // Guide text from Maxroll-style .build files wraps lines in tags such as
+  // <s>{...}, <b>{<m>{...}} and <rgb(230, 90, 70)>{TOP}.
+  const MARKUP_TAG = /<[a-z]+(?:\([^)]*\))?>\{/i;
+
+  function stripMarkup(text) {
+    const value = String(text || "");
+    if (!MARKUP_TAG.test(value)) return value;
+    return value.replace(/<[a-z]+(?:\([^)]*\))?>/gi, "").replace(/[{}]/g, "");
   }
 
-  /** Reduces a modifier line to a comparable { key, value }. */
+  function cleanLine(line) {
+    const value = String(line || "");
+    const text = MARKUP_TAG.test(value) ? stripMarkup(value) : value.replace(/\{[^}]*\}/g, "");
+    return text
+      .replace(/^\s*(?:\d+\.|-)\s+/, "")
+      .replace(/^TOP\s+/, "")
+      .replace(/\((implicit|crafted|enchant|rune|fractured|local)\)/gi, "")
+      .trim();
+  }
+
+  /**
+   * The item a guide line names, or "" when the text is only advice. Guides put
+   * the base in a heading ("BOOTS: Runeforged Feathered Sandals (Int Base)") or
+   * a "Base: Iron Ring" line, and often open with a note that is not an item.
+   */
+  function guideItemName(text) {
+    const lines = String(text || "").split(/\r?\n/).map(stripMarkup).map(line => line.trim()).filter(Boolean);
+    for (const line of lines) {
+      const heading = line.match(/^(?:WEAPON SET \d+ - )?[A-Z][A-Z -]*(?:\([a-z]+\))?:\s*(.+)$/);
+      if (heading) return heading[1].replace(/\s*\((?:UNIQUE|[^)]*Base)\)\s*$/i, "").trim();
+    }
+    const base = lines.map(line => line.match(/^Base:\s*(.+)$/i)?.[1]).find(Boolean);
+    if (base) return base.trim();
+    // Markup-free text (Mobalytics exports) opens with the item; a sentence is a note.
+    const first = lines[0] || "";
+    return MARKUP_TAG.test(String(text || "")) || /[.;!?]$/.test(first) || first.split(/\s+/).length > 6 ? "" : first;
+  }
+
+  /** Reduces a modifier line to a comparable { key, value }. "#" means any amount. */
   function parseStat(line) {
-    const text = cleanLine(line).toLowerCase();
-    const number = Number(text.match(/\d+(?:\.\d+)?/)?.[0]);
-    if (!Number.isFinite(number)) return null;
+    const text = cleanLine(line).toLowerCase()
+      .replace(/\((\d+(?:\.\d+)?)-\d+(?:\.\d+)?\)/g, "$1")
+      .replace(/^\+/, "");
+    const template = /#/.test(text);
+    const number = template ? 0 : Number(text.match(/\d+(?:\.\d+)?/)?.[0]);
+    if (!Number.isFinite(number) || (template && !/[a-z]{4}/.test(text))) return null;
+    const amount = value => (template ? 0 : Number(value));
 
-    const added = text.match(/^adds (\d+(?:\.\d+)?) to (\d+(?:\.\d+)?) (physical|fire|cold|lightning|chaos) damage/);
-    if (added) return { key: `added ${added[3]}`, value: (Number(added[1]) + Number(added[2])) / 2 };
+    const added = text.match(/^adds ([\d.]+|#) to ([\d.]+|#) (physical|fire|cold|lightning|chaos) damage/);
+    if (added) return { key: `added ${added[3]}`, value: (amount(added[1]) + amount(added[2])) / 2 };
 
-    if (/^[+-]?\d+(?:\.\d+)?% to .*resistances?$/.test(text) && !/maximum/.test(text)) {
+    if (/^[+-]?(?:\d+(?:\.\d+)?|#)% to .*resistances?$/.test(text) && !/maximum/.test(text)) {
       if (/all elemental/.test(text)) return { key: "elemental resistance", value: number * 3 };
       const elements = text.match(/fire|cold|lightning/g);
       if (elements) return { key: "elemental resistance", value: number * elements.length };
     }
-    if (/^\+?\d+ to (strength|dexterity|intelligence|all attributes)/.test(text)) return { key: "attributes", value: number };
+    if (/^\+?(?:\d+|#) to (strength|dexterity|intelligence|all attributes)/.test(text)) return { key: "attributes", value: number };
 
     const key = text
       .replace(/[+-]?\d+(?:\.\d+)?/g, "#")
+      .replace(/^\+/, "")
       .replace(/increased (?:armour and (?:evasion|energy shield)|armour, evasion and energy shield).*/, "increased armour")
       .replace(/ rating\b/g, "");
     return { key, value: number };
@@ -52,10 +94,18 @@
     return totals;
   }
 
-  /** On jewellery and gloves any added damage type does the job; on weapons it must match. */
-  function statValue(totals, key, slot) {
+  // Poison is inflicted from physical and chaos hit damage only.
+  const POISON_TYPES = ["added physical", "added chaos"];
+  const isElementalAdded = key => /^added (fire|cold|lightning)$/.test(key);
+
+  /**
+   * On jewellery and gloves any added damage type does the job (for poison, any
+   * type that can poison); on weapons it must match.
+   */
+  function statValue(totals, key, slot, focus = null) {
     if (slot !== "weapon" && key.startsWith("added ")) {
-      return Object.entries(totals).reduce((sum, [k, v]) => (k.startsWith("added ") ? sum + v : sum), 0);
+      const counts = k => k.startsWith("added ") && (!focus?.poison || !POISON_TYPES.includes(key) || POISON_TYPES.includes(k));
+      return Object.entries(totals).reduce((sum, [k, v]) => (counts(k) ? sum + v : sum), 0);
     }
     return totals[key] || 0;
   }
@@ -111,38 +161,55 @@
 
   // ── Guide targets ───────────────────────────────────────────────────────────
 
+  /** Stat lines a guide item asks for. With markup, only the "Look for" / mod lists after the divider count. */
+  function guideStatLines(text) {
+    const raw = String(text || "").split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+    if (!MARKUP_TAG.test(String(text || ""))) return raw.slice(1).map(cleanLine).filter(line => parseStat(line));
+    const divider = raw.findIndex(line => /^-{3,}$/.test(line));
+    const listed = divider < 0 ? [] : raw.slice(divider + 1).filter(line => parseStat(line));
+    // "TOP" marks the guide's must-haves; the rest of a "Look for" list is a wish list.
+    const top = listed.filter(line => /\{TOP\}/.test(line));
+    return (top.length ? top : listed).map(cleanLine);
+  }
+
   function stageTargets(stageData) {
     return (stageData?.inventory || [])
       .filter(item => !item.priorityOnly && !["flask", "charm", "other"].includes(item.slot))
       .map(item => {
-        const lines = String(item.text || "").split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+        const text = String(item.text || "");
+        const markedUnique = /\(UNIQUE\)/.test(stripMarkup(text));
         return {
           slot: item.slot,
           secondSet: /weapon2|offhand2/i.test(item.id || ""),
-          name: item.uniqueName || lines[0] || item.name,
-          unique: Boolean(item.uniqueName),
+          name: item.uniqueName || guideItemName(text) || "",
+          unique: Boolean(item.uniqueName) || markedUnique,
+          optional: markedUnique && /optional/i.test(stripMarkup(text)),
           level: Number(item.levelInterval?.[0] || 1),
-          stats: lines.slice(1).map(cleanLine).filter(line => parseStat(line)),
+          stats: markedUnique && !item.uniqueName ? [] : guideStatLines(text),
         };
-      });
+      })
+      .filter(target => target.name || target.stats.length);
   }
 
-  function compareItem(target, item) {
-    if (!item) return { status: "empty", checks: target.stats.map(text => ({ text, state: "missing" })), hasBase: false };
+  function compareItem(target, item, focus = null) {
+    const hitOnly = text => Boolean(focus?.poison) && isElementalAdded(parseStat(text)?.key || "");
+    if (!item) return { status: "empty", checks: target.stats.map(text => ({ text, state: "missing", hitOnly: hitOnly(text) })), hasBase: false };
     const itemText = `${item.name || ""}\n${(item.lines || []).join("\n")}`.toLowerCase();
-    const hasBase = itemText.includes(target.name.toLowerCase());
+    const hasBase = Boolean(target.name) && itemText.includes(target.name.toLowerCase());
     const totals = statTotals(item.lines || item.mods);
     const checks = target.stats.map(text => {
       const want = parseStat(text);
-      const have = statValue(totals, want.key, target.slot);
-      return { text, have: Math.round(have * 10) / 10, state: have >= want.value ? "met" : have > 0 ? "low" : "missing" };
+      const have = statValue(totals, want.key, target.slot, focus);
+      const state = want.value === 0 ? (have > 0 ? "met" : "missing") : have >= want.value ? "met" : have > 0 ? "low" : "missing";
+      return { text, have: Math.round(have * 10) / 10, state, hitOnly: hitOnly(text) };
     });
-    const open = checks.filter(check => check.state !== "met").length;
-    const status = target.unique ? (hasBase ? "done" : "open") : open ? "open" : "done";
+    // Elemental damage on a poison build is a nice-to-have, never the reason a slot is "open".
+    const open = checks.filter(check => check.state !== "met" && !check.hitOnly).length;
+    const status = target.unique ? (hasBase || target.optional ? "done" : "open") : open ? "open" : "done";
     return { status, checks, hasBase };
   }
 
-  function compareGear(stageData, equipped, playerLevel) {
+  function compareGear(stageData, equipped, playerLevel, focus = null) {
     const pool = new Map();
     for (const entry of equipped || []) {
       if (!pool.has(entry.slot)) pool.set(entry.slot, []);
@@ -153,12 +220,12 @@
       // With two rings, pair each target with the ring that fits it best.
       let best = null;
       for (const item of items) {
-        const result = compareItem(target, item);
+        const result = compareItem(target, item, focus);
         const score = result.checks.reduce((sum, c) => sum + (c.state === "met" ? 2 : c.state === "low" ? 1 : 0), 0) + (result.hasBase ? 1 : 0);
         if (!best || score > best.score) best = { item, result, score };
       }
       if (best) items.splice(items.indexOf(best.item), 1);
-      const { status, checks, hasBase } = best ? best.result : compareItem(target, null);
+      const { status, checks, hasBase } = best ? best.result : compareItem(target, null, focus);
       const itemLevel = Number(best?.item.requiredLevel || 0);
       return {
         ...target,
@@ -167,7 +234,7 @@
         hasBase,
         checks,
         // Base types matter for weapon damage and armour, not for jewellery.
-        olderBase: Boolean(best) && !target.unique && !hasBase && !["ring", "amulet", "belt"].includes(target.slot) && itemLevel < target.level,
+        olderBase: Boolean(best) && Boolean(target.name) && !target.unique && !hasBase && !["ring", "amulet", "belt"].includes(target.slot) && Math.max(itemLevel, 1) < target.level,
         status: target.level > playerLevel ? "later" : status,
         dps: target.slot === "weapon" && best ? weaponDps(best.item.raw || (best.item.lines || []).join("\n")) : null,
         targetDps: target.slot === "weapon" ? weaponDps([target.name, ...target.stats].join("\n")) : null,
@@ -189,7 +256,16 @@
     };
   }
 
-  function compareSkills(stageData, skillGroups, playerLevel) {
+  /** Character level at which a skill gem can first be cut, or 1 when unknown. */
+  function skillUnlockLevel(id) {
+    const tier = Number(data.gemTiers?.[String(id || "").split("/").pop()] || 0);
+    return tier > 1 ? GEM_LEVEL_REQUIREMENT[Math.min(tier, GEM_LEVEL_REQUIREMENT.length) - 1] : 1;
+  }
+
+  /** Skills granted by an ascendancy class, which no gem can unlock. */
+  const isAscendancySkill = id => /^SkillGemAscendancy/.test(String(id || "").split("/").pop());
+
+  function compareSkills(stageData, skillGroups, playerLevel, { ascended = true } = {}) {
     const groups = (skillGroups || []).map(group => ({ ...gemInfo(group.name), supports: (group.supports || []).map(gemInfo) }));
     const guideSkills = (stageData?.raw?.skills || stageData?.skills || []).filter(skill => skill?.id);
     const used = new Set();
@@ -203,10 +279,16 @@
         return { name: support.name, state: !have ? "missing" : have.tier < support.tier ? "low" : "met", have: have?.name || "" };
       });
       const wanted = new Set((skill.support_skills || []).map(s => gemInfo(s.id).family));
+      const unlockLevel = Math.max(level, skillUnlockLevel(skill.id));
+      const ascendancy = isAscendancySkill(skill.id);
+      // A skill the character already uses is plainly unlocked.
+      const locked = !group && (unlockLevel > playerLevel || (ascendancy && !ascended));
       return {
         name: want.name,
-        level,
-        state: level > playerLevel ? "later" : !group ? "missing" : supports.some(s => s.state !== "met") ? "open" : "done",
+        level: unlockLevel,
+        ascendancy,
+        lockedReason: !locked ? "" : ascendancy && !ascended ? "ascendancy" : "level",
+        state: locked ? "later" : !group ? "missing" : supports.some(s => s.state !== "met") ? "open" : "done",
         hasSkill: Boolean(group),
         supports,
         otherSupports: (group?.supports || []).filter(s => !wanted.has(s.family)).map(s => s.name),
@@ -220,11 +302,12 @@
   function stagePassives(stageData) {
     return (stageData?.passiveNodes || []).map(id => ({ id, entry: data.passives[id] }))
       .filter(({ id, entry }) => entry && !/^Ascendancy.*Start$/.test(id))
-      .map(({ entry }) => ({ node: entry[0], name: entry[1], major: Boolean(entry[2]) }));
+      .map(({ id, entry }) => ({ node: entry[0], name: entry[1], major: Boolean(entry[2]), ascendancy: /^Ascendancy/.test(id) }));
   }
 
-  function comparePassives(stages, stageIndex, ownedNodes) {
-    const target = stagePassives(stages[stageIndex]);
+  function comparePassives(stages, stageIndex, ownedNodes, { ascended = true } = {}) {
+    // Ascendancy points only exist after a trial; until then they are not "missing".
+    const target = stagePassives(stages[stageIndex]).filter(p => ascended || !p.ascendancy);
     const owned = new Set((ownedNodes || []).map(Number).filter(Boolean));
     if (!target.length || !owned.size) return null;
     const planned = new Set(stages.slice(stageIndex).flatMap(stage => stagePassives(stage).map(p => p.node)));
@@ -234,6 +317,7 @@
       have: target.filter(p => owned.has(p.node)).length,
       total: target.length,
       missingMajor: target.filter(p => p.major && !owned.has(p.node)).map(p => p.name),
+      lockedAscendancy: ascended ? [] : stagePassives(stages[stageIndex]).filter(p => p.ascendancy && p.major).map(p => p.name),
       extraCount: extra.length,
       extraMajor: extra.map(node => byNode.get(node)).filter(p => p[2]).map(p => p[1]),
     };
@@ -241,7 +325,7 @@
 
   // ── Combined report ─────────────────────────────────────────────────────────
 
-  const openStats = target => target.checks.filter(check => check.state !== "met")
+  const openStats = target => target.checks.filter(check => check.state !== "met" && !check.hitOnly)
     .map(check => (check.state === "low" ? `${check.text} (yours: ${check.have})` : check.text));
 
   function buildSteps(gear, skills, passives, slotLabel) {
@@ -249,14 +333,15 @@
     for (const target of gear) {
       if (target.status === "later" || (target.status === "done" && !target.olderBase)) continue;
       const open = openStats(target);
-      const size = target.checks.reduce((sum, c) => sum + (c.state === "missing" ? 1 : c.state === "low" ? 0.5 : 0), 0)
+      const size = target.checks.reduce((sum, c) => sum + (c.hitOnly ? 0 : c.state === "missing" ? 1 : c.state === "low" ? 0.5 : 0), 0)
         + (target.olderBase || target.status === "empty" ? 1 : 0) + (target.unique ? 1 : 0);
       if (!size) continue;
       const wants = open.length ? ` Look for ${open.join(", ")}.` : "";
       const damage = target.dps && target.targetDps ? ` Yours does about ${Math.round(target.dps)} damage per second, the guide's about ${Math.round(target.targetDps)}.` : "";
-      const text = target.unique ? `get ${target.name}.`
-        : target.status === "empty" ? `nothing equipped. The guide uses ${target.name}.${wants}`
-          : target.olderBase ? `upgrade ${target.itemName} to a ${target.name} (level ${target.level}) or similar base.${wants}${damage}`
+      const text = target.optional ? `nothing equipped. The guide suggests ${target.name} (optional unique) or a good rare.`
+        : target.unique ? `get ${target.name}.`
+        : target.status === "empty" ? `nothing equipped.${target.name ? ` The guide uses ${target.name}.` : ""}${wants}`
+          : target.olderBase ? `upgrade ${target.itemName} to ${/^[aeiou]/i.test(target.name) ? "an" : "a"} ${target.name} (level ${target.level}) or similar base.${wants}${damage}`
             : `${target.itemName} is short of the guide.${wants}${damage}`;
       steps.push({ weight: size * (SLOT_WEIGHT[target.slot] || 1), text: `${slotLabel(target.slot)}: ${text}` });
     }
@@ -271,10 +356,20 @@
     if (passives?.missingMajor.length) {
       steps.push({ weight: 6, text: `Passives: head for ${passives.missingMajor.slice(0, 3).join(", ")}.` });
     }
+    if (passives?.lockedAscendancy?.length) {
+      steps.push({ weight: 4, text: `Ascendancy: complete your first trial to unlock ${passives.lockedAscendancy.slice(0, 3).join(", ")}.` });
+    }
     return steps.sort((a, b) => b.weight - a.weight).map(step => step.text);
   }
 
-  function build({ profile, stageKey, playerLevel = 1, equipped = [], pobBuild = null, slotLabel = slot => slot } = {}) {
+  /** False only when PoB shows a class with no ascendancy chosen yet. */
+  function hasAscended(pobBuild) {
+    const stats = pobBuild?.stats;
+    if (!stats || stats.ascendancy === undefined || stats.ascendancy === null) return true;
+    return Boolean(String(stats.ascendancy).trim()) && !/^none$/i.test(String(stats.ascendancy).trim());
+  }
+
+  function build({ profile, stageKey, playerLevel = 1, equipped = [], pobBuild = null, slotLabel = slot => slot, focus = null } = {}) {
     const entries = Object.entries(profile?.stages || {}).filter(([, stage]) => stage?.data && !stage.data.manualOnly);
     const index = entries.findIndex(([key]) => key === stageKey);
     const stages = entries.map(([, stage]) => stage.data);
@@ -282,9 +377,10 @@
     if (!active || (!stageTargets(active).length && !active.passiveNodes?.length)) return null;
 
     const level = Number(playerLevel) || 1;
-    const gear = compareGear(active, equipped, level);
-    const { skills, extra } = pobBuild?.skillGroups?.length ? compareSkills(active, pobBuild.skillGroups, level) : { skills: [], extra: [] };
-    const passives = comparePassives(stages, index, pobBuild?.passiveNodes);
+    const ascended = hasAscended(pobBuild);
+    const gear = compareGear(active, equipped, level, focus || profile?.focus || null);
+    const { skills, extra } = pobBuild?.skillGroups?.length ? compareSkills(active, pobBuild.skillGroups, level, { ascended }) : { skills: [], extra: [] };
+    const passives = comparePassives(stages, index, pobBuild?.passiveNodes, { ascended });
 
     const nextIndex = stages.findIndex((stage, i) => i > index && stage.minLevel > active.minLevel);
     const next = stages[nextIndex];
@@ -324,5 +420,5 @@
     return null;
   }
 
-  return { build, parseStat, stageTargets, stagePassives, compareItem, compareGear, compareSkills, comparePassives, gemInfo, guideBonus, weaponDps, weaponScore, isWeaponDamageLine };
+  return { build, parseStat, stripMarkup, cleanLine, guideItemName, skillUnlockLevel, hasAscended, stageTargets, stagePassives, compareItem, compareGear, compareSkills, comparePassives, gemInfo, guideBonus, weaponDps, weaponScore, isWeaponDamageLine };
 }));
