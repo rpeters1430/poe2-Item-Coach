@@ -218,6 +218,7 @@ console.log("3. Testing PoB slot and text helpers in main.js...");
   assert.equal(itemIdentity(originalRing), "id:abc-123");
   assert.equal(sameItemIdentity(originalRing, upgradedRing), true, "Crafted item should retain its equipped identity");
   assert.equal(sameItemIdentity(originalRing, otherRing), false, "Same-named gear with a different Unique ID must stay separate");
+  assert.equal(sameItemIdentity(originalRing, { raw: "", names: ["Doom Circle", "Ruby Ring"] }), true, "In-game copies have no Unique ID and match an import by name");
 
   const importedArmour = "Item Class: Body Armours\nRarity: MAGIC\nThorny Rusted Cuirass of the Whelpling\nArmour: 45\n--------\n+7% to Fire Resistance";
   const importedRing = "Item Class: Rings\nRarity: RARE\nDoom Circle\nRuby Ring\n--------\n+10 to maximum Life";
