@@ -121,6 +121,11 @@
     return best ? data.weapons[best] : null;
   }
 
+  /** Weapon type of an attack weapon's base ("Bow", "Two Hand Mace"; quarterstaves are "Staff"), or "". */
+  function weaponType(text) {
+    return findWeaponBase(String(text || "").split(/\r?\n/).slice(0, 6).join("\n"))?.[4] || "";
+  }
+
   /** Damage per second of a weapon, from its copied properties or its base type and modifiers. */
   function weaponDps(text) {
     const lines = String(text || "").split(/\r?\n/).map(cleanLine);
@@ -420,5 +425,5 @@
     return null;
   }
 
-  return { build, parseStat, stripMarkup, cleanLine, guideItemName, skillUnlockLevel, hasAscended, stageTargets, stagePassives, compareItem, compareGear, compareSkills, comparePassives, gemInfo, guideBonus, weaponDps, weaponScore, isWeaponDamageLine };
+  return { build, parseStat, stripMarkup, cleanLine, guideItemName, skillUnlockLevel, hasAscended, stageTargets, stagePassives, compareItem, compareGear, compareSkills, comparePassives, gemInfo, guideBonus, weaponType, weaponDps, weaponScore, isWeaponDamageLine };
 }));

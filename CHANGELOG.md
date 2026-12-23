@@ -6,6 +6,7 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 - Connect Claude Code, Antigravity, Codex or any other MCP client to your build: the AI Coach tab shows the command to run. The connection is read-only and works without an API key in the app.
+- A Path of Building or poe.ninja code works without a guide: items are scored for the character's own weapon, skills and level instead of the default Quarterstaff Monk.
 
 ## 2.2.0
 

@@ -32,6 +32,11 @@ function readItem(text) {
   };
 }
 
+// A profile made from the character itself is not a guide to compare it with.
+function hasGuide(profile) {
+  return Boolean(profile) && profile.source !== "pob";
+}
+
 function readSession(session) {
   const profile = session?.importedProfile || null;
   const stages = Object.entries(profile?.stages || {}).filter(([, stage]) => stage?.data && !stage.data.manualOnly);
@@ -53,7 +58,7 @@ function readSession(session) {
 
 function guideProgress(session) {
   const s = readSession(session);
-  if (!s.profile) return null;
+  if (!hasGuide(s.profile)) return null;
   return GuideProgress.build({
     profile: s.profile,
     stageKey: s.stageKey,
@@ -71,7 +76,7 @@ function character(session, savedAt = null) {
     pobBuild: s.pobBuild, profile: s.profile, activeStage: s.stage, playerLevel: s.level, playerAttrs: s.attributes,
   });
   const warnings = [];
-  if (!s.profile) warnings.push("No build guide is imported, so there is nothing to compare the character with. Ask the player to import one in the app's settings.");
+  if (!hasGuide(s.profile)) warnings.push("No build guide is imported, so there is nothing to compare the character with. Ask the player to import one in the app's settings.");
   if (!s.pobBuild) warnings.push("No Path of Building or poe.ninja character is imported, so stats, skills and passives are unknown.");
   if (stats.level && stats.level !== s.level) warnings.push(`The character was imported at level ${stats.level}, but the app is set to level ${s.level}.`);
   if (s.stage && (s.level < s.stage.minLevel || s.level > s.stage.maxLevel)) {
@@ -89,7 +94,7 @@ function character(session, savedAt = null) {
       hitDps: stats.hitDps ?? null, poisonDps: stats.poisonDps ?? null, bleedDps: stats.bleedDps ?? null, igniteDps: stats.igniteDps ?? null, mainSkill: stats.mainSkill || null, resistances: stats.resistances || null,
       importNotes: stats.pobNotes || [],
     },
-    guide: s.profile ? {
+    guide: hasGuide(s.profile) ? {
       name: s.profile.name,
       url: s.profile.mobalytics?.url || "",
       currentStage: s.stage?.label || "",

@@ -557,7 +557,7 @@ function modClass(line) {
   // Spell/minion damage isn't universally bad — it's negative only for attack
   // builds. Check the imported build's detected focus rather than hardcoding
   // "neg", which used to mislabel minion damage on minion builds as bad.
-  if (/spell damage/i.test(l) && !activeProfile?.focus?.minion)           return "neg";
+  if (/spell damage/i.test(l) && !activeProfile?.focus?.minion && !activeProfile?.focus?.spell) return "neg";
   return "";
 }
 
