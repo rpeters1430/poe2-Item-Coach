@@ -136,7 +136,10 @@
     const stageGear = (activeStage?.inventory || activeStage?.equipmentTargets || []).map(i => `${i.slot || ""} ${i.name || ""} ${i.text || ""}`).join(" ").toLowerCase();
     const profileName = String(profile?.name || "").toLowerCase();
 
-    const allContext = `${pobStats.className || ""} ${pobStats.ascendancy || ""} ${pobGems} ${pobSkillGroups} ${pobGear} ${stageSkills} ${stageGear} ${profileName}`.toLowerCase();
+    // A profile made from the character already read its weapon and skills. Names
+    // of utility skills or gear must not override that.
+    const characterFocus = profile?.source === "pob" ? profile.focus || {} : null;
+    const allContext = characterFocus ? "" : `${pobStats.className || ""} ${pobStats.ascendancy || ""} ${pobGems} ${pobSkillGroups} ${pobGear} ${stageSkills} ${stageGear} ${profileName}`.toLowerCase();
 
     // Archetype detection
     const isQuarterstaff = /\b(quarterstaff|quarterstaves|charged staff|storm wave|falling thunder|tempest bell|siphoning strike|whirling assault|quarterstaff strike)\b/i.test(allContext)
@@ -158,15 +161,15 @@
     );
 
     // Traps are two-handed ranged weapons (1.0), so they never pair with an offhand.
-    const isTrap = !isQuarterstaff && !isUnarmed && !isBow && !isCrossbow && /\b(?:fire|freeze|lightning|void|poison|seismic|cluster) trap\b|item class:\s*traps/i.test(allContext);
+    const isTrap = !isQuarterstaff && !isUnarmed && !isBow && !isCrossbow && /\b(?:fire|freeze|lightning|void|poison|seismic|cluster) trap\b|item class:\s*traps/i.test(allContext) || Boolean(characterFocus?.trap);
 
     // Talismans are two-handed shapeshifting weapons.
     const isTalisman = !isQuarterstaff && !isUnarmed && !isBow && !isCrossbow && !isTrap
       && (/\btalismans?\b/i.test(stageGear) || (profile?.focus?.talisman ?? false) || /item class:\s*talismans/i.test(pobBuild?.equippedGearText || ""));
 
-    const isMinion = /\b(minion|skeletal|zombie|skeleton|golem|spectre|summon)\b/i.test(allContext);
-    const isSpell = !isQuarterstaff && !isUnarmed && !isBow && !isCrossbow && !isMinion && /\b(spell|cast|sorceress|stormweaver|infernalist)\b/i.test(allContext);
-    const isMelee = isQuarterstaff || isUnarmed || isTalisman || /\b(melee|strike|cleave|slam|boneshatter|sunder|swords?|daggers?|cyclone|eviscerate|whirling blades)\b/i.test(allContext);
+    const isMinion = /\b(minion|skeletal|zombie|skeleton|golem|spectre|summon)\b/i.test(allContext) || Boolean(characterFocus?.minion);
+    const isSpell = !isQuarterstaff && !isUnarmed && !isBow && !isCrossbow && !isMinion && (/\b(spell|cast|sorceress|stormweaver|infernalist)\b/i.test(allContext) || Boolean(characterFocus?.spell));
+    const isMelee = isQuarterstaff || isUnarmed || isTalisman || /\b(melee|strike|cleave|slam|boneshatter|sunder|swords?|daggers?|cyclone|eviscerate|whirling blades)\b/i.test(allContext) || Boolean(characterFocus?.melee);
 
     // Slot allowlist based on weapon type
     let allowedSlots = ["weapon", "helmet", "body", "gloves", "boots", "ring", "amulet", "belt"];
@@ -472,7 +475,8 @@
     const hasLife = /maximum life/i.test(itemText);
     const hasRes = /to (fire|cold|lightning|all elemental) resistance/i.test(itemText);
     const hasSpeed = /movement speed/i.test(itemText);
-    const hasDamage = /adds .* damage|physical damage|lightning damage|cold damage|attack speed/i.test(itemText);
+    const hasDamage = /adds .* damage|physical damage|lightning damage|cold damage|attack speed/i.test(itemText)
+      || ((archetype.isSpell || archetype.isMinion) && /spell damage|cast speed|minion damage|minions deal|to level of all/i.test(itemText));
     const hasAccuracy = /accuracy rating/i.test(itemText);
 
     if (slot === "boots") {

@@ -630,8 +630,9 @@ async function handlePobbImport() {
 
     window.currentPobbBuild = build;
     refreshImportedProfileFromCharacter(build);
+    usePobProfile(build);
     applyPobbBuildToSettings(build);
-    pobbSummary.innerHTML = renderMismatchBanner(mismatchWarning) + renderPobbSummary(build);
+    pobbSummary.innerHTML = renderMismatchBanner(mismatchWarning) + renderPobProfileNote() + renderPobbSummary(build);
 
     if (build.equippedGearText) {
       fullGearText.value = build.equippedGearText;
@@ -1433,7 +1434,7 @@ function getAllowedSlotsForFocus(focus) {
   if (focus?.unarmed) {
     return ["helmet", "body", "gloves", "boots", "ring", "amulet", "belt"];
   }
-  if (focus?.quarterstaff || focus?.crossbow || focus?.talisman) {
+  if (focus?.quarterstaff || focus?.crossbow || focus?.talisman || focus?.trap) {
     return ["weapon", "helmet", "body", "gloves", "boots", "ring", "amulet", "belt"];
   }
   if (focus?.bow) {
@@ -1489,6 +1490,134 @@ function createImportedProfile(stages) {
     slotRules: slotRulesForFocus(focus),
     importedStages: stages,
   };
+}
+
+// ─── Builds from a character alone ────────────────────────────────────────────
+
+const WEAPON_FOCUS = {
+  bow: { bow: true, quiver: true, attack: true },
+  crossbow: { crossbow: true, attack: true },
+  quarterstaff: { quarterstaff: true, monk: true, melee: true, attack: true },
+  talisman: { talisman: true, melee: true, attack: true },
+  trap: { trap: true, attack: true },
+  melee: { melee: true, attack: true },
+  caster: { spell: true },
+};
+const WEAPON_FOCUS_KEYS = ["bow", "quiver", "crossbow", "quarterstaff", "talisman", "trap", "unarmed", "melee", "attack", "spell"];
+
+const SKILL_ELEMENTS = {
+  lightning: /lightning|shock|spark|\barc\b|electr|thunder|tempest|storm wave|galvanic/i,
+  cold: /\bice\b|cold|frost|freez|chill|comet|glacial|permafrost|snap/i,
+  fire: /(?<!rapid )fire|flame|ignit|burn|incinerat|explosive|magma|molten|volcan|armageddon|solar/i,
+  chaos: /chaos|poison|toxic|wither|plague|contagion|essence drain|dark effigy|gas arrow|vine arrow/i,
+};
+const MINION_SKILL = /skeletal|zombie|spectre|minion|companion|\bgolem\b|\bsummon\b|hellhound/i;
+
+/** Weapon family of the equipped main-hand weapon, or "" when it is not known. */
+function equippedWeaponFamily(build) {
+  for (const text of String(build?.equippedGearText || "").split(/(?=^Item Class:)/m)) {
+    const itemClass = text.match(/^Item Class:\s*(.+)$/m)?.[1] || "";
+    if (!/^weapons$|bows|staves|wands|sceptres|maces|swords|axes|daggers|spears|flails|claws|traps|talismans/i.test(itemClass)) continue;
+    // The base type is more reliable: imports label unfamiliar bases just "Weapons".
+    const type = typeof GuideProgress !== "undefined" ? GuideProgress.weaponType(text) : "";
+    const kind = type === "Staff" ? "quarterstaff" : type || itemClass;
+    if (/quarterst/i.test(kind)) return "quarterstaff";
+    if (/crossbow/i.test(kind)) return "crossbow";
+    if (/bow/i.test(kind)) return "bow";
+    if (/talisman/i.test(kind)) return "talisman";
+    if (/trap/i.test(kind)) return "trap";
+    if (/stave|staff|wand|sceptre/i.test(kind)) return "caster";
+    if (/^weapons$/i.test(kind)) return "";
+    return "melee";
+  }
+  return "";
+}
+
+/** Works out what a character scales from its weapon, skills and class, without a guide. */
+function focusFromCharacter(build) {
+  const stats = build?.stats || {};
+  const skills = (build?.skillGroups || []).map(group => group.name).filter(Boolean);
+  const skillText = [stats.mainSkill, ...(skills.length ? skills : build?.gems || [])].filter(Boolean).join(" ");
+  const gear = build?.gear || [];
+  const className = String(stats.className || "");
+  const focus = inferBuildFocus(`${skillText} ${gear.filter(g => ["weapon", "quiver"].includes(g.slot)).map(g => `${g.slot === "quiver" ? "quiver" : ""} ${g.name}`).join(" ")}`);
+
+  let family = equippedWeaponFamily(build);
+  if (!family && !focus.attack && /sorcer|witch/i.test(className)) family = "caster";
+  // Three or more other pieces: the weapon is missing on purpose, not from a partial import.
+  const unarmed = !family && !gear.some(g => g.slot === "weapon") && gear.length >= 3 && /monk/i.test(className);
+  if (family || unarmed) {
+    for (const key of WEAPON_FOCUS_KEYS) focus[key] = false;
+    Object.assign(focus, unarmed ? { unarmed: true, monk: true, melee: true, attack: true } : WEAPON_FOCUS[family]);
+  }
+
+  // Utility skills of another element should not decide the build, so the main skill goes first.
+  const elementsOf = text => Object.keys(SKILL_ELEMENTS).filter(key => SKILL_ELEMENTS[key].test(text));
+  const mainElements = elementsOf(stats.mainSkill || "");
+  const elements = mainElements.length ? mainElements : elementsOf(skillText);
+  for (const key of Object.keys(SKILL_ELEMENTS)) focus[key] = elements.includes(key);
+  focus.poison = Number(stats.poisonDps || 0) > Number(stats.hitDps || 0) || /poison|toxic|plague/i.test(stats.mainSkill || "");
+  if (focus.poison) focus.chaos = true;
+  focus.minion = MINION_SKILL.test(stats.mainSkill || skillText);
+  return focus;
+}
+
+/** Scoring for spell builds; the generic rules assume attacks. */
+function casterRules() {
+  return [
+    { match: /adds .* damage to attacks|attack speed|accuracy rating/i, category: "damage", points: -4, label: "attack stats", note: "Attack stats do nothing for your spells." },
+    { match: /adds .* damage to attacks/i, category: "synergy", points: -4, label: "attack stats", note: "Attack stats do nothing for your spells." },
+    { match: /to level of all .*(?:spell|skills)/i, category: "synergy", points: 20, label: "spell skill levels", note: "Skill levels are the strongest damage stat for most spells." },
+    { match: /spell damage|gain .* damage as extra/i, category: "synergy", points: 17, label: "spell damage", note: "Directly scales your spells." },
+    { match: /cast speed/i, category: "damage", points: 14, label: "cast speed", note: "More casts per second." },
+    { match: /critical hit chance for spells|critical spell damage/i, category: "damage", points: 8, label: "spell crit", note: "Scales spells that can crit." },
+    { match: /energy shield/i, category: "defense", points: 8, label: "energy shield", note: "Main defence for Intelligence gear." },
+  ];
+}
+
+/**
+ * A profile made only from an imported Path of Building / poe.ninja character.
+ * It is not marked as imported: it has no guide gear, skills or stages to follow.
+ */
+function createPobProfile(build) {
+  const focus = focusFromCharacter(build);
+  const generic = BUILD_PROFILES.genericAttack;
+  const levels = { leveling: [1, 34], earlyMaps: [35, 64], endgame: [65, 100] };
+  return {
+    name: build?.name || "Path of Building character",
+    source: "pob",
+    imported: false,
+    focus,
+    slots: getAllowedSlotsForFocus(focus),
+    baseWeights: generic.baseWeights,
+    stages: Object.fromEntries(Object.entries(generic.stages).map(([key, stage]) => [key, { ...stage, minLevel: levels[key][0], maxLevel: levels[key][1] }])),
+    statRules: [...(focus.spell ? casterRules() : []), ...buildImportedRules([], build, focus)],
+    slotRules: slotRulesForFocus(focus),
+    importedStages: [],
+  };
+}
+
+/** Uses the character as the build, unless a guide is selected. */
+function usePobProfile(build) {
+  const selected = buildSelect.value;
+  const hasGuide = Boolean(getProfile()?.imported);
+  BUILD_PROFILES.pobBuild = createPobProfile(build);
+  renderBuildOptions();
+  buildSelect.value = hasGuide ? selected : "pobBuild";
+  if (!hasGuide) updateSlotsAndStages();
+  return !hasGuide;
+}
+
+function describePobFocus(focus) {
+  const names = { bow: "Bow", crossbow: "Crossbow", quarterstaff: "Quarterstaff", talisman: "Talisman", trap: "Trap", unarmed: "Unarmed", minion: "Minion", spell: "Spell", lightning: "Lightning", cold: "Cold", fire: "Fire", chaos: "Chaos", poison: "Poison" };
+  const found = Object.keys(names).filter(key => focus?.[key]).map(key => names[key]);
+  if (focus?.melee && !focus.quarterstaff && !focus.unarmed && !focus.talisman) found.unshift("Melee");
+  return found.join(", ") || "Attack";
+}
+
+function renderPobProfileNote() {
+  if (getProfile()?.source !== "pob") return "";
+  return `<p class="mini-note good-text"><strong>Scoring items for this character:</strong> ${escapeHtml(describePobFocus(BUILD_PROFILES.pobBuild.focus))}. No guide is needed, but importing one adds target gear and gems for each stage.</p>`;
 }
 
 // Minion armies don't care about weapon/quiver DPS (minions deal the damage),
@@ -2849,7 +2978,7 @@ function loadSession() {
     mobalyticsGuideText.value = data.mobalyticsGuideText;
   }
   if (data.pobbInput && pobbInput) pobbInput.value = data.pobbInput;
-  if (data.pobbBuild) { window.currentPobbBuild = data.pobbBuild; if (pobbSummary) pobbSummary.innerHTML = renderPobbSummary(data.pobbBuild); }
+  if (data.pobbBuild) { window.currentPobbBuild = data.pobbBuild; if (pobbSummary) pobbSummary.innerHTML = renderPobbSummary(data.pobbBuild); BUILD_PROFILES.pobBuild = createPobProfile(data.pobbBuild); }
   
   let focusRefreshed = false;
   if (data.importedProfile) {
@@ -3848,6 +3977,7 @@ if (typeof module !== "undefined" && module.exports) {
     dpsWarningForFocus,
     movementSpeedCovered,
     getAllowedSlotsForFocus,
+    createPobProfile,
     buildImportedRules,
     defaultQuarterstaffRules,
     defaultQuarterstaffSlotRules,

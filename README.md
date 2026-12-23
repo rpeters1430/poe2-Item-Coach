@@ -283,6 +283,8 @@ The settings screen also keeps a Custom model option for accounts/endpoints that
 
 The settings window accepts a `pobb.in` URL, a short pobb.in build id, or a complete raw Path of Building export code. Raw codes are decompressed locally and are not uploaded. The imported character snapshot is combined with the Mobalytics creator guidance rather than replacing it.
 
+No guide is needed. If none is selected, the app builds a profile from the character's weapon, main skill, class and level, and selects it in the **Build** list. A guide adds what a character export cannot: target gear and gems for later stages.
+
 - Player level, when visible
 - Life / ES / eHP
 - Visible resistance summary
