@@ -17,52 +17,8 @@ const POE2_MOD_DATA = {
   source: "poe2db.tw (life verified; other mods calibrated estimates)",
   note: "Run `npm run fetch-mods` to update from poe2db.tw stat pages",
 
-  // ── Build meta: extra score bonus for mods a specific build wants most ───
-  buildMeta: {
-    iceShotDeadeye: {
-      label: "Ice Shot Deadeye",
-      topMods: [
-        /cold damage to attacks|adds .* cold damage/i,
-        /increased damage with bow skills/i,
-        /increased projectile damage/i,
-        /attack speed|reload speed/i,
-        /\+\d+ to level of all projectile skills/i,
-      ],
-      metaBonus: 0.30,
-    },
-    genericAttack: {
-      label: "Generic Attack",
-      topMods: [
-        /adds .* physical damage to attacks/i,
-        /attack speed/i,
-        /increased physical damage/i,
-      ],
-      metaBonus: 0.20,
-    },
-    chaosDamage: {
-      label: "Chaos / Poison",
-      topMods: [
-        /chaos damage|adds .* chaos damage/i,
-        /wither|poison/i,
-        /chaos resistance/i,
-        /\+\d+ to level of all chaos skills/i,
-      ],
-      metaBonus: 0.25,
-    },
-    infernalistFire: {
-      label: "Infernalist / Fire",
-      topMods: [
-        /fire damage|adds .* fire damage/i,
-        /ignite|burn/i,
-        /\+\d+ to level of all fire skills/i,
-      ],
-      metaBonus: 0.25,
-    },
-  },
-
   // ── Mod definitions ───────────────────────────────────────────────────────
   // Tiers are stored best→worst (tier 1 = highest ilvl requirement / best values).
-  // Multiplier is computed dynamically from tier position — see tierScoreMultiplier().
   mods: [
 
     // ── SPIRIT (PoE2 aura / minion resource) ─────────────────────────────
@@ -499,32 +455,6 @@ function detectModTier(line, itemIlvl) {
   return null;
 }
 
-/**
- * Scoring multiplier based on relative tier position.
- * Uses a continuous formula so variable tier counts are handled naturally.
- * T1/N (best) → 1.40   T_N/N (worst) → 0.45
- */
-function tierScoreMultiplier(tierInfo) {
-  if (!tierInfo) return 1.0;
-  const t = tierInfo.tier;
-  const n = Math.max(1, tierInfo.tierCount);
-  if (n === 1) return 1.15;
-  return Math.round((1.40 - (1.40 - 0.45) * (t - 1) / (n - 1)) * 100) / 100;
-}
-
-/**
- * Return the build-meta bonus multiplier for a mod line given the active build focus.
- * Returns 1.0 (no bonus) if the mod is not in the meta priority list.
- */
-function metaBonusMultiplier(line, buildFocusKey) {
-  const meta = POE2_MOD_DATA.buildMeta[buildFocusKey];
-  if (!meta) return 1.0;
-  for (const pattern of meta.topMods) {
-    if (pattern.test(line)) return 1.0 + meta.metaBonus;
-  }
-  return 1.0;
-}
-
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { POE2_MOD_DATA, detectModTier, tierScoreMultiplier, metaBonusMultiplier };
+  module.exports = { POE2_MOD_DATA, detectModTier };
 }

@@ -4,14 +4,14 @@ A transparent, always-on-top overlay for Path of Exile 2 that watches your clipb
 
 ## How it works
 
-PoE2 already copies item text to your clipboard when you press Ctrl+C on a hovered tooltip. This app watches the clipboard 400ms at a time. When it sees text that looks like a PoE2 item (`Item Class: …`), it scores it against your current build profile and shows a popup near your cursor — without you doing anything extra.
+PoE2 already copies item text to your clipboard when you press Ctrl+C on a hovered tooltip. This app watches the clipboard 400ms at a time. When it sees text that looks like a PoE2 item (`Item Class: …`), an AI judges it against your character, equipped gear and guide, and a popup near your cursor tells you what to do with it.
 
 ```
 You hover item in PoE2
   → Press Ctrl+C (game copies item text)
     → Overlay detects new clipboard text
-      → Scores it vs. your build
-        → Popup appears near cursor
+      → Popup appears near cursor with the computed changes
+        → AI verdict fills in: equip, sidegrade, keep, save for later or skip
           → Press Esc or click ✕ to dismiss
 ```
 
@@ -22,7 +22,7 @@ Lower-risk approach: no game memory reading, no OCR, no input automation, and no
 When comparing a copied item, the overlay automatically expands into a side-by-side view (when you have your current gear saved). It displays:
 1. The **Equipped Item** on the left.
 2. The **Copied Item** in the middle.
-3. The **Evaluation & Stat Deltas** on the right, showing exactly what you gain or lose between the two items (`+` / `-` stat deltas) independent of the build's fit score.
+3. The **Evaluation & Stat Deltas** on the right, showing exactly what you gain or lose between the two items (`+` / `-` stat deltas), next to the AI's verdict.
 
 ![Item Comparison Tooltip](docs/item_comparison.jpg)
 
@@ -153,7 +153,9 @@ poe2-Item-Coach/
     ├── main.js               ← Main process: clipboard watcher, windows, tray
     ├── preload.js            ← Secure IPC bridge (contextBridge)
     ├── overlay.html          ← Transparent popup shown in-game
-    ├── overlay-renderer.js   ← Scoring engine for the popup
+    ├── overlay-renderer.js   ← Popup: shows the facts and the AI's verdict
+    ├── ai-judge.js           ← What the AI is told, and how its answer is checked
+    ├── ai-providers.js       ← Gemini, OpenAI and Claude requests
     ├── settings.html         ← Full settings / build import UI
     ├── app.js                ← Original browser app logic (unchanged)
     ├── styles.css            ← Original browser app styles (unchanged)
@@ -195,28 +197,35 @@ Please note that this tool currently **only supports the English Path of Exile 2
 - [x] Add **Set as equipped** from the overlay for fast gear replacement
 - [ ] Direct `.build` zip import without manual extraction
 - [ ] PoB/PoB2 pastebin import
-- [x] Optional AI Coach using Gemini or OpenAI APIs
+- [x] AI recommendations using Gemini, OpenAI or Claude
 - [x] Repo-ready GitHub files and basic syntax check
 
 ---
 
-## Optional AI Coach
+## AI Coach
 
-The core gear scoring still works completely offline. AI Coach is optional and is meant to turn the rule-engine output into clearer next-step advice.
+The AI makes every recommendation: what to do with a copied item, and the whole health report (the state of your build, whether each equipped item should stay equipped, and what to do next). There are no fixed point tables.
 
-Supported providers:
+- **The app computes facts**: weapon damage per second, what each possible swap does to your resistances, life and attributes, unmet requirements, and differences from your guide.
+- **The AI decides** from those facts and your data: skills, supports, passives, stats, all equipped items, the guide stage and your preferences.
+- **The app checks the answer**: a gain or loss that is not in your data is hidden, and an item you cannot wear is never shown as "Equip".
 
-- Gemini
-- OpenAI
+Without an API key you still see the facts, but no verdict. Better data gives better advice, so import your character and, if you follow one, your guide.
+
+**Cost:** each new item you copy is one request on your API account. The same item is not asked twice while nothing has changed. To ask only when you press **Ask AI**, turn off "Judge every item I copy".
+
+**Privacy:** your character, gear, guide notes and the copied item are sent to the provider you choose.
+
+Supported providers: Gemini, OpenAI and Claude.
 
 Setup:
 
 1. Open **Settings / Build Import**.
-2. Scroll to **Optional AI Coach**.
+2. Open the **AI Coach** tab.
 3. Enable AI Coach.
 4. Choose provider and model.
 5. Paste your API key.
-6. Click **Save AI settings** or **Test AI**.
+6. Click **Save AI settings** or **Test connection**.
 
 Security notes:
 
@@ -238,7 +247,7 @@ Claude Code also gets the commands `/mcp__poe2-coach__coach` and `/mcp__poe2-coa
 
 | Tool | What the AI can read |
 |---|---|
-| `get_character` | Level, stats, guide, and the most important next steps |
+| `get_character` | Level, stats, guide and data warnings |
 | `get_guide_progress` | Gear, skills, supports and passives compared with the guide stage |
 | `get_equipped_items` | Full text of your equipped items |
 | `get_guide_stage` | What the guide wants at the current, next or a named stage |
@@ -274,10 +283,13 @@ npm run check
 AI Coach uses provider-specific model presets so you do not have to type model IDs manually.
 
 Default presets:
-- Gemini: `gemini-2.5-flash`
-- OpenAI: `gpt-5.4-nano`
+- Gemini: `gemini-3.8-flash`
+- OpenAI: `gpt-6.1-terra`
+- Claude: `claude-haiku-5-5`
 
-The settings screen also keeps a Custom model option for accounts/endpoints that support a different exact model ID. API keys remain stored locally in Electron `userData` and are not written into project files or exported reports. If a chosen model ID is not available on your API account, the Test AI button will show the provider error so you can switch to Custom or another preset.
+Saved settings that still use an older default model move to its replacement.
+
+The settings screen also keeps a Custom model option for accounts/endpoints that support a different exact model ID. API keys remain stored locally in Electron `userData` and are not written into project files or exported reports. If a chosen model ID is not available on your API account, the Test connection button will show the provider error so you can switch to Custom or another preset.
 
 ## PoB / pobb.in Import
 

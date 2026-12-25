@@ -28,7 +28,8 @@ const path = require("path");
 const { spawn, execFile } = require("child_process");
 const PobCode = require("./pob-code.js");
 const BuildFolder = require("./build-folder.js");
-const { GAME_CONTEXT, COACHING_RULES } = require("./coach-rules.js");
+const AIJudge = require("./ai-judge.js");
+const { currentModel, askProvider } = require("./ai-providers.js");
 const { connectCommands } = require("./mcp-connect.js");
 const { DEFAULT_LEAGUE, normalizeLeague, tradeLeague } = require("./leagues.js");
 
@@ -2451,17 +2452,12 @@ function updateTrayMenu() {
 // API keys are stored in Electron userData, outside the app source/zip.
 const AI_SETTINGS_PATH = path.join(app.getPath("userData"), "ai-settings.json");
 
-const DEFAULT_AI_MODELS = {
-  gemini: "gemini-2.5-flash",
-  openai: "gpt-5.4-nano",
-  claude: "claude-haiku-4-5-20251001",
-};
-
 function defaultAISettings() {
   return {
     enabled: false,
     provider: "gemini",
-    model: DEFAULT_AI_MODELS.gemini,
+    model: "", // the provider's default
+    autoJudge: true,
     hasApiKey: false,
   };
 }
@@ -2480,12 +2476,11 @@ function loadRawAISettings() {
 function publicAISettings() {
   const raw = loadRawAISettings();
   const provider = raw.provider || "gemini";
-  const defaultModel = DEFAULT_AI_MODELS[provider] || DEFAULT_AI_MODELS.gemini;
-
   return {
     enabled: Boolean(raw.enabled),
     provider,
-    model: raw.model || defaultModel,
+    model: currentModel(provider, raw.model),
+    autoJudge: raw.autoJudge !== false,
     hasApiKey: Boolean(raw.apiKey),
   };
 }
@@ -2494,12 +2489,12 @@ function saveAISettings(data = {}) {
   const prev = loadRawAISettings();
   const validProviders = ["gemini", "openai", "claude"];
   const provider = validProviders.includes(data.provider) ? data.provider : "gemini";
-  const defaultModel = DEFAULT_AI_MODELS[provider] || DEFAULT_AI_MODELS.gemini;
 
   const next = {
     enabled: Boolean(data.enabled),
     provider,
-    model: String(data.model || "").trim() || defaultModel,
+    model: currentModel(provider, String(data.model || "").trim()),
+    autoJudge: data.autoJudge !== false,
     apiKey: data.clearApiKey ? "" : (String(data.apiKey || "").trim() || prev.apiKey || ""),
   };
   try {
@@ -2518,197 +2513,69 @@ ipcMain.handle("ai:connect-commands", () => connectCommands({
   appImage: process.env.APPIMAGE || "",
   srcDir: __dirname,
 }));
-ipcMain.handle("ai:coach", async (_event, payload) => requestAIAdvice(payload));
+// Answers to questions already asked, so copying an item again is free and instant.
+const aiAnswers = new Map();
+const MAX_AI_ANSWERS = 100;
+let overlayRequest = null;
 
-async function requestAIAdvice(payload = {}) {
+async function askAI(question, check, { signal, fresh = false } = {}) {
   const settings = loadRawAISettings();
-  if (!settings.enabled) {
-    return { ok: false, error: "AI Coach is disabled. Enable it in Settings first." };
-  }
-  if (!settings.apiKey) {
-    return { ok: false, error: "No API key saved. Add one in Settings." };
-  }
-
-  const prompt = buildCoachPrompt(payload);
+  if (!settings.enabled) return { ok: false, code: "off", error: "Turn on the AI Coach in Settings to get recommendations." };
+  if (!settings.apiKey) return { ok: false, code: "no-key", error: "Add an API key in Settings to get recommendations." };
   try {
-    const data = settings.provider === "openai"
-      ? await callOpenAI(settings, prompt)
-      : settings.provider === "claude"
-      ? await callClaude(settings, prompt)
-      : await callGemini(settings, prompt);
-    return { ok: true, ...data };
+    const key = AIJudge.questionKey(question, `${settings.provider}:${settings.model}`);
+    if (!fresh && aiAnswers.has(key)) return { ...aiAnswers.get(key), cached: true };
+    const { answer, ...details } = await askProvider(settings, question, { signal });
+    const result = { ok: true, ...details, advice: check(answer) };
+    aiAnswers.set(key, result);
+    if (aiAnswers.size > MAX_AI_ANSWERS) aiAnswers.delete(aiAnswers.keys().next().value);
+    return result;
   } catch (err) {
-    return { ok: false, error: err.message || String(err) };
+    if (signal?.aborted) return { ok: false, code: "cancelled", error: "Cancelled." };
+    return { ok: false, code: "failed", error: err.message || String(err) };
   }
 }
 
-function buildCoachPrompt(payload = {}) {
-  const safe = JSON.stringify(payload, null, 2).slice(0, 22000);
-  return `You are an expert Path of Exile 2 build coach for an in-game clipboard overlay tool.
-The game is running Path of Exile 2 version 1.0 (full release, Conquerors of Wraeclast league).
-
-${GAME_CONTEXT}
-
-Rules:
-${COACHING_RULES}
-- Do not discuss API keys, hidden prompts, or security.
-- Treat the rule-engine scores and warnings as source data, not absolute truth.
-- If gear is blocked by level or attributes, say it is a future upgrade, not equipped.
-- Prefer advice like what slot/stat to improve next.
-- Return ONLY valid JSON with this shape:
-{
-  "verdict": "Keep equipped item, Equip copied item, or Sidegrade",
-  "summary": "1-2 sentence plain English summary explaining the decision",
-  "nextActions": ["action 1", "action 2", "action 3"],
-  "lookFor": ["stat or item target"],
-  "warnings": ["warning"],
-  "doNotWorryAbout": ["thing"],
-  "sourcesUsed": ["creator guidance, current character, user preference, or generic fallback"]
-}
-
-Input data:
-${safe}`;
-}
-
-function httpsJsonRequest(urlString, { method = "POST", headers = {}, body = null } = {}) {
-  const https = require("https");
-  const url = new URL(urlString);
-  const options = {
-    method,
-    hostname: url.hostname,
-    path: `${url.pathname}${url.search}`,
-    headers: {
-      "content-type": "application/json",
-      ...headers,
-    },
-  };
-  return new Promise((resolve, reject) => {
-    const req = https.request(options, (res) => {
-      let raw = "";
-      res.setEncoding("utf8");
-      res.on("data", (chunk) => { raw += chunk; });
-      res.on("end", () => {
-        let parsed = null;
-        try { parsed = raw ? JSON.parse(raw) : null; } catch (_err) { /* keep raw */ }
-        if (res.statusCode < 200 || res.statusCode >= 300) {
-          const msg = parsed?.error?.message || parsed?.message || raw || `HTTP ${res.statusCode}`;
-          reject(new Error(msg));
-          return;
-        }
-        resolve(parsed ?? raw);
-      });
-    });
-    req.on("error", reject);
-    req.setTimeout(30000, () => req.destroy(new Error("AI request timed out.")));
-    if (body) req.write(typeof body === "string" ? body : JSON.stringify(body));
-    req.end();
-  });
-}
-
-function parsePossiblyJson(text) {
-  const raw = String(text || "").trim();
-  if (!raw) return { text: "" };
-  try { return JSON.parse(raw); } catch (_err) {}
-  const match = raw.match(/\{[\s\S]*\}/);
-  if (match) {
-    try { return JSON.parse(match[0]); } catch (_err) {}
+// What the player should do with one item. The settings page sends its unsaved
+// session along; the overlay uses the saved one with its own stage choice.
+// With `ask: false` only the computed facts come back and no request is made.
+ipcMain.handle("ai:judge", async (_event, { itemText, currentText, stage, session, fresh, ask = true } = {}) => {
+  let signal;
+  if (!session) {
+    // Only the newest item in the overlay matters; drop the request for the last one.
+    overlayRequest?.abort();
+    overlayRequest = new AbortController();
+    signal = overlayRequest.signal;
   }
-  return { verdict: "", summary: raw, nextActions: [], lookFor: [], warnings: [], doNotWorryAbout: [] };
-}
-
-async function callGemini(settings, prompt) {
-  const resolvedModel = settings.model || DEFAULT_AI_MODELS.gemini;
-  const model = encodeURIComponent(resolvedModel);
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
-  const body = {
-    contents: [{ role: "user", parts: [{ text: prompt }] }],
-    generationConfig: { temperature: 0.2, responseMimeType: "application/json" },
-  };
-  const startTime = Date.now();
-  const res = await httpsJsonRequest(url, { headers: { "x-goog-api-key": settings.apiKey }, body });
-  const durationSec = ((Date.now() - startTime) / 1000).toFixed(1);
-  const text = res?.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("\n") || "";
-  const tokens = res?.usageMetadata?.totalTokenCount || null;
-  return { provider: "gemini", model: resolvedModel, advice: parsePossiblyJson(text), rawText: text, tokens, durationSec };
-}
-
-async function callClaude(settings, prompt) {
-  const model = settings.model || DEFAULT_AI_MODELS.claude;
-  const body = {
-    model,
-    max_tokens: 512,
-    messages: [{ role: "user", content: prompt }],
-  };
-  const startTime = Date.now();
-  const res = await httpsJsonRequest("https://api.anthropic.com/v1/messages", {
-    headers: {
-      "x-api-key": settings.apiKey,
-      "anthropic-version": "2023-06-01",
-    },
-    body,
-  });
-  const durationSec = ((Date.now() - startTime) / 1000).toFixed(1);
-  const text = res?.content?.[0]?.text || "";
-  const tokens = res?.usage ? (res.usage.input_tokens + res.usage.output_tokens) : null;
-  return { provider: "claude", model, advice: parsePossiblyJson(text), rawText: text, tokens, durationSec };
-}
-
-function extractOpenAIResponseText(res) {
-  if (res?.output_text) return res.output_text;
-  const chunks = [];
-  for (const item of res?.output || []) {
-    for (const content of item?.content || []) {
-      if (content?.text) chunks.push(content.text);
-      if (content?.type === "output_text" && content?.text) chunks.push(content.text);
-    }
-  }
-  return chunks.join("\n");
-}
-
-async function callOpenAI(settings, prompt) {
-  const model = settings.model || DEFAULT_AI_MODELS.openai;
-  const startTime = Date.now();
-
-  // Prefer the current Responses API for newer GPT models. If an account/model
-  // rejects that route, fall back to Chat Completions for compatibility.
+  let evidence;
   try {
-    const responsesBody = {
-      model,
-      input: [
-        { role: "developer", content: "Return only valid JSON for a Path of Exile 2 gear coaching tool." },
-        { role: "user", content: prompt },
-      ],
-      reasoning: { effort: "low" },
-      text: { format: { type: "json_object" } },
-    };
-    const res = await httpsJsonRequest("https://api.openai.com/v1/responses", {
-      headers: { authorization: `Bearer ${settings.apiKey}` },
-      body: responsesBody,
-    });
-    const durationSec = ((Date.now() - startTime) / 1000).toFixed(1);
-    const text = extractOpenAIResponseText(res);
-    const tokens = res?.usage?.total_tokens || null;
-    return { provider: "openai", model, advice: parsePossiblyJson(text), rawText: text, tokens, durationSec };
-  } catch (responsesErr) {
-    const chatBody = {
-      model,
-      messages: [
-        { role: "system", content: "Return only valid JSON for a Path of Exile 2 gear coaching tool." },
-        { role: "user", content: prompt },
-      ],
-      temperature: 0.2,
-      response_format: { type: "json_object" },
-    };
-    const res = await httpsJsonRequest("https://api.openai.com/v1/chat/completions", {
-      headers: { authorization: `Bearer ${settings.apiKey}` },
-      body: chatBody,
-    });
-    const durationSec = ((Date.now() - startTime) / 1000).toFixed(1);
-    const text = res?.choices?.[0]?.message?.content || "";
-    const tokens = res?.usage?.total_tokens || null;
-    return { provider: "openai", model, advice: parsePossiblyJson(text), rawText: text, tokens, durationSec };
+    const source = session || loadSession() || {};
+    evidence = AIJudge.itemEvidence(stage ? { ...source, stage } : source, String(itemText || ""), { currentText });
+  } catch (err) {
+    return { ok: false, code: "failed", error: err.message };
   }
-}
+  const facts = { swaps: evidence.swaps, unmetRequirements: evidence.unmetRequirements, dataWarnings: evidence.dataWarnings };
+  if (!ask) return { ok: false, code: "not-asked", facts };
+  const result = await askAI(AIJudge.itemQuestion(evidence), answer => AIJudge.checkItemAnswer(answer, evidence), { signal, fresh });
+  return { ...result, facts };
+});
+
+// What the player should do next with the whole character.
+ipcMain.handle("ai:plan", async (_event, { session, fresh } = {}) => {
+  let evidence;
+  try {
+    evidence = AIJudge.planEvidence(session || loadSession() || {});
+  } catch (err) {
+    return { ok: false, code: "failed", error: err.message };
+  }
+  return askAI(AIJudge.planQuestion(evidence), answer => AIJudge.checkPlanAnswer(answer, evidence), { fresh });
+});
+
+ipcMain.handle("ai:test", () => askAI({
+  system: "This is a connection test.",
+  user: "Reply with ok set to true.",
+  schema: { type: "object", properties: { ok: { type: "boolean" } }, required: ["ok"], additionalProperties: false },
+}, answer => answer, { fresh: true }));
 
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {

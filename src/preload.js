@@ -52,8 +52,17 @@ contextBridge.exposeInMainWorld("poe2Coach", {
   /** Save AI settings. apiKey is optional; blank keeps the old key unless clearApiKey is true. */
   saveAISettings: (data) => ipcRenderer.invoke("ai:settings:save", data),
 
-  /** Ask the configured AI provider for a build/item coaching summary */
-  requestAIAdvice: (payload) => ipcRenderer.invoke("ai:coach", payload),
+  /**
+   * Ask the AI what to do with an item. The computed facts come back even when the AI is off.
+   * @param {{ itemText: string, stage?: string, currentText?: string, session?: object, fresh?: boolean, ask?: boolean }} payload
+   */
+  judgeItem: (payload) => ipcRenderer.invoke("ai:judge", payload),
+
+  /** Ask the AI what to do next with the whole character. */
+  planUpgrades: (payload) => ipcRenderer.invoke("ai:plan", payload),
+
+  /** Check that the saved provider, model and key work. */
+  testAI: () => ipcRenderer.invoke("ai:test"),
 
   /** Commands that connect an AI CLI (Claude Code, Antigravity, Codex) to this app's data */
   getConnectCommands: () => ipcRenderer.invoke("ai:connect-commands"),

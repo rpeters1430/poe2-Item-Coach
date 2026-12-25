@@ -8,7 +8,6 @@ const path = require("node:path");
 const vm = require("node:vm");
 const { DEFAULT_LEAGUE, VALID_LEAGUES, normalizeLeague, tradeLeague } = require("../src/leagues.js");
 const { parseItem } = require("../src/parser.js");
-const { resolveArchetype, getStageBaseline } = require("../src/recommendation-engine.js");
 
 assert.equal(normalizeLeague(""), DEFAULT_LEAGUE);
 for (const league of VALID_LEAGUES) assert.equal(normalizeLeague(league), league);
@@ -55,8 +54,3 @@ for (const [itemClass, slot] of Object.entries(classes)) {
   assert.equal(item.slot, slot, itemClass);
 }
 console.log("  PASS: 1.0 item classes map to slots");
-
-assert.equal(getStageBaseline(54).actName, "Act 5");
-assert.equal(getStageBaseline(61).actName, "Act 6");
-assert.equal(resolveArchetype({ profile: { name: "Fire Trap Shadow" } }).hasOffhand, false);
-console.log("  PASS: Acts 5-6 and two-handed traps");
