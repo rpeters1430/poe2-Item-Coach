@@ -7,7 +7,6 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 const Guide = require("../src/guide-progress.js");
-const Engine = require("../src/recommendation-engine.js");
 
 const load = (file, names) => {
   const code = fs.readFileSync(path.join(__dirname, "../src", file), "utf8").replace(/\r/g, "");
@@ -67,8 +66,6 @@ assert.deepEqual([report.next.newSkills, report.next.newPassives], [["Scavenged 
 assert.equal(report.next.gear[1].secondSet, true);
 console.log("  PASS: skills, supports, passives and the next stage are compared");
 
-assert.ok(Guide.guideBonus("+2 to Level of all Melee Skills", "weapon", profile.stages.stage_0.data).points > 0);
-assert.equal(Guide.guideBonus("Adds 3 to 6 Cold Damage", "weapon", profile.stages.stage_0.data), null);
 assert.equal(Guide.build({ profile: { stages: { a: { data: { inventory: [{ slot: "weapon", priorityOnly: true }] } } } }, stageKey: "a" }), null);
 
 const mine = "Dread Leash\nNettle Talisman\n--------\nQuality: 20\n--------\n{fractured}84% increased Physical Damage\nAdds 8 to 9 Fire Damage\nAdds 3 to 6 Cold Damage\n5% increased Attack Speed";
@@ -76,10 +73,7 @@ const upgrade = "Doom Claw\nFrenzied Talisman\n--------\n70% increased Physical 
 assert.equal(Math.round(Guide.weaponDps(mine)), 63);
 assert.equal(Math.round(Guide.weaponDps(upgrade)), 77);
 assert.equal(Guide.weaponDps("Physical Damage: 40-60 (augmented)\nFire Damage: 10-20\nAttacks per Second: 1.50"), 97.5);
-const score = text => Guide.weaponScore(text, profile.stages.stage_0.data, 25, { attack: true }).points;
-assert.ok(score(upgrade) > score(mine), "a better base must beat a pile of small damage lines");
-assert.equal(Guide.weaponScore(mine, null, 25, { minion: true }), null);
-console.log("  PASS: weapons are scored on actual damage");
+console.log("  PASS: weapon damage per second is computed");
 
 const main = load("main.js", ["itemClassForSlot"]);
 assert.equal(main.itemClassForSlot("helmet", "Iron Crown\nEnergy Shield: 14"), "Helmets");
@@ -90,8 +84,6 @@ assert.equal(app.mapInventoryIdToSlot("Belt1", "Ornate Belt\nCharms gain 0.1 cha
 const focus = app.inferBuildFocus("Furious Slam Frenzied Talisman +11% to Cold Resistance, +5% to Fire and Lightning Resistances");
 assert.deepEqual([focus.cold, focus.fire, focus.lightning, focus.talisman], [false, false, false, true]);
 assert.equal(app.getAllowedSlotsForFocus(focus).includes("offhand"), false);
-const archetype = Engine.resolveArchetype({ profile: { focus } });
-assert.deepEqual([archetype.weaponLabel, archetype.hasOffhand], ["Talisman", false]);
 console.log("  PASS: talismans, armour with Energy Shield and resistances are classified correctly");
 
 // Maxroll-style .build guides wrap text in markup and open with advice notes.
@@ -162,9 +154,7 @@ assert.equal(Guide.hasAscended({ stats: { ascendancy: "Acolyte of Chayula" } }),
 assert.equal(Guide.hasAscended({ stats: { ascendancy: "None" } }), false);
 console.log("  PASS: skills wait for their gem level and the ascendancy");
 
-const app2 = load("app.js", ["inferBuildFocus", "flatDamageTerm", "movementSpeedCovered"]);
+const app2 = load("app.js", ["inferBuildFocus"]);
 const poisonFocus = app2.inferBuildFocus("Poisonburst Arrow Toxic Growth Herald of Plague Toxic Quiver Adds # to # Cold damage to Attacks #% increased damage per active minion");
 assert.deepEqual([poisonFocus.poison, poisonFocus.chaos, poisonFocus.cold, poisonFocus.bow], [true, true, false, true]);
-assert.equal(app2.flatDamageTerm(poisonFocus), "Flat physical/chaos damage");
-assert.deepEqual([app2.movementSpeedCovered(15, 19), app2.movementSpeedCovered(10, 19), app2.movementSpeedCovered(15, 70)], [true, false, false]);
 console.log("  PASS: poison builds are detected from skills, not from guide mod lists");

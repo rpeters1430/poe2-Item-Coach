@@ -1,65 +1,18 @@
-const SCORE_KEYS = ["damage", "defense", "attributes", "resistance", "mobility", "synergy"];
-
+// Used until something is imported: only the slot and stage lists. Its data-free
+// stages also tell coach-data.js that this is not a guide.
 const BUILD_PROFILES = {
-  quarterstaffMonk: {
-    name: "Quarterstaff Monk Leveling",
-    imported: false,
-    slots: ["weapon", "helmet", "body", "gloves", "boots", "ring", "amulet", "belt"],
-    focus: { quarterstaff: true, monk: true, melee: true, attack: true, bow: false, quiver: false, crossbow: false },
-    baseWeights: {
-      damage: 1.15,
-      defense: 1.0,
-      attributes: 1.05,
-      resistance: 1.0,
-      mobility: 1.2,
-      synergy: 1.25,
-    },
-    stages: {
-      act1_2: { label: "Act 1-2 Bridge (1-21)", damage: 1.1, defense: 0.9, attributes: 1.2, resistance: 0.8, mobility: 1.25, synergy: 1.1 },
-      act2_swap: { label: "Storm Wave Swap (22-41)", damage: 1.2, defense: 1.0, attributes: 1.1, resistance: 1.0, mobility: 1.15, synergy: 1.3 },
-      endgame: { label: "Endgame", damage: 1.25, defense: 1.25, attributes: 0.8, resistance: 1.2, mobility: 1.0, synergy: 1.45 },
-    },
-    statRules: defaultQuarterstaffRules(),
-    slotRules: defaultQuarterstaffSlotRules(),
-    importedStages: [],
-  },
-  frostCrossbow: {
-    name: "Frost Crossbow / Bow Leveling",
-    imported: false,
-    slots: ["weapon", "quiver", "helmet", "body", "gloves", "boots", "ring", "amulet", "belt"],
-    focus: { bow: true, quiver: true, attack: true, cold: true },
-    baseWeights: {
-      damage: 1.0,
-      defense: 1.0,
-      attributes: 1.0,
-      resistance: 1.0,
-      mobility: 1.0,
-      synergy: 1.25,
-    },
-    stages: {
-      leveling: { label: "Leveling / Campaign", damage: 1.0, defense: 0.9, attributes: 1.35, resistance: 0.9, mobility: 1.25, synergy: 1.2 },
-      earlyMaps: { label: "Early Maps", damage: 1.1, defense: 1.15, attributes: 1.0, resistance: 1.35, mobility: 1.1, synergy: 1.25 },
-      endgame: { label: "Endgame", damage: 1.25, defense: 1.25, attributes: 0.8, resistance: 1.2, mobility: 1.0, synergy: 1.45 },
-    },
-    statRules: defaultFrostRules(),
-    slotRules: defaultSlotRules(),
-    importedStages: [],
-  },
   genericAttack: {
-    name: "Generic Attack Build",
+    name: "No build imported",
     imported: false,
-    slots: ["weapon", "offhand", "helmet", "body", "gloves", "boots", "ring", "amulet", "belt"],
+    slots: ["weapon", "offhand", "quiver", "helmet", "body", "gloves", "boots", "ring", "amulet", "belt"],
     focus: { attack: true, melee: true },
-    baseWeights: { damage: 1, defense: 1, attributes: 1, resistance: 1, mobility: 1, synergy: 1 },
     stages: {
-      leveling: { label: "Leveling / Campaign", damage: 1.0, defense: 0.9, attributes: 1.25, resistance: 0.9, mobility: 1.2, synergy: 1.0 },
-      earlyMaps: { label: "Early Maps", damage: 1.1, defense: 1.15, attributes: 1.0, resistance: 1.3, mobility: 1.0, synergy: 1.0 },
-      endgame: { label: "Endgame", damage: 1.25, defense: 1.25, attributes: 0.8, resistance: 1.2, mobility: 1.0, synergy: 1.1 },
+      leveling: { label: "Leveling / Campaign" },
+      earlyMaps: { label: "Early Maps" },
+      endgame: { label: "Endgame" },
     },
-    statRules: defaultGenericRules(),
-    slotRules: defaultSlotRules(),
     importedStages: [],
-  }
+  },
 };
 
 const SAMPLE_CURRENT = `Item Class: Quivers
@@ -182,89 +135,6 @@ const pobbSummary = qs("#pobbSummary");
 const stageDetails = qs("#stageDetails");
 const exportStatus = qs("#exportStatus");
 
-function defaultFrostRules() {
-  return [
-    { match: /cold damage to attacks|adds .* cold damage/i,         category: "synergy",    points: 16, label: "cold damage",                    note: "Scales your primary Ice Shot damage type." },
-    { match: /lightning damage to attacks|adds .* lightning damage/i,category: "damage",    points: 5,  label: "lightning damage",               note: "Off-element — minor bonus while leveling." },
-    { match: /physical damage to attacks|adds .* physical damage|increased physical damage/i, category: "damage", points: 8, label: "physical damage", note: "Physical base — low conversion value for Ice Shot." },
-    { match: /\+\d+ to level of all projectile skills/i,            category: "synergy",   points: 22, label: "+levels to projectile skills",    note: "Massively scales Ice Shot — the best mod type for this build." },
-    { match: /increased damage with bow skills|increased projectile damage|increased damage with crossbow skills/i, category: "synergy", points: 13, label: "projectile/bow damage", note: "Scales Ice Shot and all projectile damage." },
-    { match: /attack speed|reload speed/i,                           category: "damage",    points: 13, label: "attack speed",                    note: "More shots per second — direct DPS increase." },
-    { match: /critical hit chance|critical damage bonus|critical damage/i, category: "damage", points: 14, label: "critical stats",              note: "Highly valued — this build is deeply invested in critical hits." },
-    { match: /cold penetration/i,                                    category: "synergy",   points: 14, label: "cold penetration",               note: "Bypasses enemy cold resistance — high value." },
-    { match: /maximum life/i,                                        category: "defense",   points: 10, label: "maximum life",                    note: "Survivability — always a priority." },
-    { match: /evasion rating/i,                                      category: "defense",   points: 12, label: "evasion rating",                  note: "Core defensive stat for Deadeye — evasion scales this ascendancy." },
-    { match: /armour|energy shield/i,                                category: "defense",   points: 4,  label: "armour/energy shield",            note: "Secondary defense — Deadeye scales from evasion, not armour/ES." },
-    { match: /fire resistance|cold resistance|lightning resistance|chaos resistance/i, category: "resistance", points: 8, label: "elemental resistance", note: "Helps cap your elemental resistances." },
-    { match: /all elemental resistances|all resistances/i,           category: "resistance",points: 16, label: "all elemental resistances",       note: "Efficiently caps all three resistances at once." },
-    { match: /strength|dexterity|intelligence/i,                     category: "attributes",points: 7,  label: "attributes",                     note: "Required for gem and gear stat requirements." },
-    { match: /movement speed/i,                                      category: "mobility",  points: 18, label: "movement speed",                 note: "Critical for survival — major leveling priority." },
-    { match: /spell damage|minion damage/i,                          category: "synergy",   points: -10,label: "spell/minion damage",            note: "Off-plan — this build deals attack damage, not spell damage." },
-    { match: /damage over time|ignite|poison/i,                      category: "synergy",   points: -4, label: "damage over time",               note: "DoT mods do nothing for Ice Shot." },
-  ];
-}
-
-function defaultGenericRules() {
-  return [
-    { match: /adds .* damage to attacks|physical damage to attacks|increased physical damage/i, category: "damage", points: 10, label: "attack damage",    note: "Flat attack damage — core DPS stat." },
-    { match: /attack speed|reload speed/i,    category: "damage",    points: 12, label: "attack speed",       note: "More attacks per second — direct DPS increase." },
-    { match: /maximum life/i,                 category: "defense",   points: 10, label: "maximum life",       note: "Survivability — always a priority." },
-    { match: /fire resistance|cold resistance|lightning resistance|chaos resistance|all resistances/i, category: "resistance", points: 9, label: "elemental resistance", note: "Helps cap your resistances." },
-    { match: /strength|dexterity|intelligence/i, category: "attributes", points: 7, label: "attributes",     note: "Required for gem and gear stat requirements." },
-    { match: /movement speed/i,               category: "mobility",  points: 18, label: "movement speed",    note: "Critical for survival and map clearing." },
-    { match: /spell damage/i,                 category: "synergy",   points: -7, label: "spell damage",      note: "Likely not useful for an attack build." },
-  ];
-}
-
-function defaultSlotRules() {
-  return {
-    weapon: { damage: 1.55, synergy: 1.45, defense: 0.35, resistance: 0.25, mobility: 0.1 },
-    offhand: { damage: 1.25, synergy: 1.35, attributes: 1.0, resistance: 0.8, defense: 0.6 },
-    quiver: { damage: 1.25, synergy: 1.4, attributes: 1.0, resistance: 0.8, defense: 0.6 },
-    boots: { mobility: 1.8, defense: 1.1, resistance: 1.1, attributes: 1.0, damage: 0.45 },
-    gloves: { damage: 1.25, synergy: 1.25, defense: 0.9, resistance: 0.9, attributes: 1.0 },
-    helmet: { defense: 1.15, resistance: 1.15, attributes: 1.1, synergy: 0.7 },
-    body: { defense: 1.4, resistance: 1.0, attributes: 0.8, damage: 0.35 },
-    ring: { resistance: 1.3, attributes: 1.25, damage: 0.9, synergy: 0.9 },
-    amulet: { attributes: 1.35, damage: 1.0, synergy: 1.0, resistance: 1.0 },
-    belt: { defense: 1.3, resistance: 1.15, attributes: 0.8 },
-  };
-}
-
-function defaultQuarterstaffRules() {
-  return [
-    { match: /adds .* damage to attacks|physical damage to attacks|increased physical damage|melee physical damage/i, category: "damage", points: 14, label: "physical damage", note: "Flat attack damage scales Quarterstaff base hits." },
-    { match: /lightning damage to attacks|adds .* lightning damage/i, category: "synergy", points: 16, label: "lightning damage", note: "Lightning damage synergizes with Monk shock and skill combos." },
-    { match: /cold damage to attacks|adds .* cold damage/i, category: "synergy", points: 14, label: "cold damage", note: "Cold damage provides freeze and elemental strike synergy." },
-    { match: /fire damage to attacks|adds .* fire damage/i, category: "synergy", points: 10, label: "fire damage", note: "Elemental attack damage adds to overall melee DPS." },
-    { match: /attack speed/i, category: "damage", points: 15, label: "attack speed", note: "High attack speed is vital for Quarterstaff combo flow and responsiveness." },
-    { match: /accuracy rating|accuracy/i, category: "damage", points: 13, label: "accuracy rating", note: "Accuracy rating ensures attacks hit and prevents damage loss from misses." },
-    { match: /critical hit chance|critical strike chance|critical damage bonus|critical multiplier/i, category: "damage", points: 13, label: "critical stats", note: "Scales Quarterstaff critical strikes." },
-    { match: /maximum life/i, category: "defense", points: 11, label: "maximum life", note: "Melee characters need strong life pools for close-range survival." },
-    { match: /evasion rating/i, category: "defense", points: 10, label: "evasion rating", note: "Primary defense for Monk / Dexterity bases." },
-    { match: /energy shield/i, category: "defense", points: 8, label: "energy shield", note: "Secondary defense for Monk (Dex/Int hybrid)." },
-    { match: /fire resistance|cold resistance|lightning resistance|chaos resistance/i, category: "resistance", points: 8, label: "elemental resistance", note: "Helps cap your elemental resistances." },
-    { match: /all elemental resistances|all resistances/i, category: "resistance", points: 16, label: "all elemental resistances", note: "Efficiently caps resistances across slots." },
-    { match: /strength|dexterity|intelligence/i, category: "attributes", points: 8, label: "attributes", note: "Dexterity and Intelligence for Monk gems, Strength for life/gear requirements." },
-    { match: /movement speed/i, category: "mobility", points: 18, label: "movement speed", note: "Essential for engaging and repositioning in melee combat." },
-    { match: /bow skills|projectile skills|quiver|crossbow/i, category: "synergy", points: -12, label: "ranged/bow stats", note: "Useless for a Quarterstaff melee Monk." },
-    { match: /spell damage|minion damage/i, category: "synergy", points: -8, label: "spell/minion damage", note: "Off-plan for an attack-based Monk." },
-  ];
-}
-
-function defaultQuarterstaffSlotRules() {
-  return {
-    weapon: { damage: 1.6, synergy: 1.5, defense: 0.2, resistance: 0.2, mobility: 0.1 },
-    boots: { mobility: 1.85, defense: 1.1, resistance: 1.1, attributes: 1.0, damage: 0.4 },
-    gloves: { damage: 1.35, synergy: 1.3, defense: 0.9, resistance: 0.9, attributes: 1.0 },
-    helmet: { defense: 1.15, resistance: 1.15, attributes: 1.15, synergy: 0.7 },
-    body: { defense: 1.45, resistance: 1.0, attributes: 0.8, damage: 0.3 },
-    ring: { resistance: 1.3, attributes: 1.25, damage: 1.0, synergy: 1.0 },
-    amulet: { attributes: 1.35, damage: 1.05, synergy: 1.05, resistance: 1.0 },
-    belt: { defense: 1.3, resistance: 1.15, attributes: 0.9 },
-  };
-}
-
 function init() {
   renderBuildOptions();
   updateSlotsAndStages();
@@ -298,7 +168,7 @@ function init() {
     refreshEquipmentFromPaste({ runReport: true });
   });
   document.querySelector("#refreshEquipmentBtn").addEventListener("click", () => refreshEquipmentFromPaste({ runReport: true }));
-  document.querySelector("#healthReportBtn").addEventListener("click", analyzeBuildHealth);
+  document.querySelector("#healthReportBtn").addEventListener("click", runHealthReport);
   document.querySelector("#saveSessionBtn").addEventListener("click", saveSession);
   document.querySelector("#loadSessionBtn").addEventListener("click", loadSession);
   document.querySelector("#exportReportBtn").addEventListener("click", exportHealthReport);
@@ -672,10 +542,6 @@ function refreshImportedProfileFromCharacter(build) {
     profile.focus.crossbow = false;
   }
   profile.slots = getAllowedSlotsForFocus(profile.focus);
-  profile.slotRules = slotRulesForFocus(profile.focus);
-  profile.statRules = profile.source === "mobalytics" && profile.mobalytics
-    ? buildMobalyticsRules(profile.mobalytics, build)
-    : buildImportedRules(profile.importedStages || [], build, profile.focus);
 
   const allowedSlots = new Set(profile.slots);
   for (const st of profile.importedStages || []) {
@@ -1039,25 +905,8 @@ function createMobalyticsProfile(parsed) {
   profile.name = `${parsed.name} (${parsed.stages.length} Mobalytics stages)`;
   profile.source = "mobalytics";
   profile.mobalytics = parsed;
-  profile.statRules = buildMobalyticsRules(parsed, window.currentPobbBuild);
   profile.slots = getAllowedSlotsForFocus(parsed.focus);
   return profile;
-}
-
-function buildMobalyticsRules(parsed, pobBuild = null) {
-  const rules = buildImportedRules(parsed.stages, pobBuild, parsed.focus);
-  const text = `${parsed.name} ${(parsed.priorities?.notes || []).join(" ")}`;
-  const lower = text.toLowerCase();
-  if (/movement speed|move speed/.test(lower)) {
-    rules.unshift({ match: /movement speed/i, category: "mobility", points: 22, note: "The imported Mobalytics guide specifically values movement speed." });
-  }
-  if (/flat attack damage|flat damage|damage to attacks/.test(lower)) {
-    rules.unshift({ match: /adds .* damage to attacks|adds .* physical damage|adds .* cold damage/i, category: "damage", points: 12, note: "The imported Mobalytics guide values flat attack damage while leveling." });
-  }
-  if (/attribute|str\/dex\/int|strength|dexterity|intelligence/.test(lower)) {
-    rules.unshift({ match: /strength|dexterity|intelligence/i, category: "attributes", points: 9, note: "The imported Mobalytics guide mentions attributes as requirement fixes." });
-  }
-  return rules;
 }
 
 function renderMobalyticsSummary(profile, parsed) {
@@ -1146,20 +995,6 @@ function inferVariantRange(name, data = null) {
   if (/\b(?:end[-\s]?game|endgame)\b/.test(lower)) return { min: 85, max: 100, label: "Endgame (85-100)" };
 
   return null;
-}
-
-function isNonCritStageContext(profile, stageKey) {
-  const stage = profile?.stages?.[stageKey];
-  const text = `${profile?.name || ""} ${stage?.label || ""} ${stage?.data?.name || ""}`.toLowerCase();
-  if (/non[-\s]?crit|early|midgame/.test(text) && !/crit hybrid|uber endgame/.test(text)) return true;
-  const crit = Number(window.currentPobbBuild?.stats?.critChance ?? window.currentPobbBuild?.stats?.offense?.critChance ?? NaN);
-  return Number.isFinite(crit) && crit > 0 && crit < 15;
-}
-
-function isCritStageContext(profile, stageKey) {
-  const stage = profile?.stages?.[stageKey];
-  const text = `${stage?.label || ""} ${stage?.data?.name || ""}`.toLowerCase();
-  return /crit hybrid|uber endgame/.test(text) && !/non[-\s]?crit/.test(text);
 }
 
 function normalizeBuildFile(data, fileName) {
@@ -1476,7 +1311,6 @@ function createImportedProfile(stages) {
     return [key, {
       label: stage.label,
       data: stage,
-      ...weightsForStage(stage),
     }];
   }));
   return {
@@ -1484,10 +1318,7 @@ function createImportedProfile(stages) {
     imported: true,
     focus,
     slots: allSlots.length ? allSlots.filter(s => allowedSlots.includes(s)) : allowedSlots,
-    baseWeights: BUILD_PROFILES.genericAttack.baseWeights,
     stages: stageEntries,
-    statRules: buildImportedRules(stages, window.currentPobbBuild, focus),
-    slotRules: slotRulesForFocus(focus),
     importedStages: stages,
   };
 }
@@ -1562,19 +1393,6 @@ function focusFromCharacter(build) {
   return focus;
 }
 
-/** Scoring for spell builds; the generic rules assume attacks. */
-function casterRules() {
-  return [
-    { match: /adds .* damage to attacks|attack speed|accuracy rating/i, category: "damage", points: -4, label: "attack stats", note: "Attack stats do nothing for your spells." },
-    { match: /adds .* damage to attacks/i, category: "synergy", points: -4, label: "attack stats", note: "Attack stats do nothing for your spells." },
-    { match: /to level of all .*(?:spell|skills)/i, category: "synergy", points: 20, label: "spell skill levels", note: "Skill levels are the strongest damage stat for most spells." },
-    { match: /spell damage|gain .* damage as extra/i, category: "synergy", points: 17, label: "spell damage", note: "Directly scales your spells." },
-    { match: /cast speed/i, category: "damage", points: 14, label: "cast speed", note: "More casts per second." },
-    { match: /critical hit chance for spells|critical spell damage/i, category: "damage", points: 8, label: "spell crit", note: "Scales spells that can crit." },
-    { match: /energy shield/i, category: "defense", points: 8, label: "energy shield", note: "Main defence for Intelligence gear." },
-  ];
-}
-
 /**
  * A profile made only from an imported Path of Building / poe.ninja character.
  * It is not marked as imported: it has no guide gear, skills or stages to follow.
@@ -1589,10 +1407,7 @@ function createPobProfile(build) {
     imported: false,
     focus,
     slots: getAllowedSlotsForFocus(focus),
-    baseWeights: generic.baseWeights,
     stages: Object.fromEntries(Object.entries(generic.stages).map(([key, stage]) => [key, { ...stage, minLevel: levels[key][0], maxLevel: levels[key][1] }])),
-    statRules: [...(focus.spell ? casterRules() : []), ...buildImportedRules([], build, focus)],
-    slotRules: slotRulesForFocus(focus),
     importedStages: [],
   };
 }
@@ -1617,31 +1432,7 @@ function describePobFocus(focus) {
 
 function renderPobProfileNote() {
   if (getProfile()?.source !== "pob") return "";
-  return `<p class="mini-note good-text"><strong>Scoring items for this character:</strong> ${escapeHtml(describePobFocus(BUILD_PROFILES.pobBuild.focus))}. No guide is needed, but importing one adds target gear and gems for each stage.</p>`;
-}
-
-// Minion armies don't care about weapon/quiver DPS (minions deal the damage),
-// and lean on rings/amulet/gloves for minion damage/life rolls instead.
-function slotRulesForFocus(focus) {
-  const rules = defaultSlotRules();
-  if (focus?.minion) {
-    rules.weapon  = { ...rules.weapon,  damage: 0.35, synergy: 1.0 };
-    rules.offhand = { ...rules.offhand, damage: 0.5,  synergy: 1.3 };
-    rules.quiver  = { ...rules.quiver,  damage: 0.5,  synergy: 1.2 };
-    rules.gloves  = { ...rules.gloves,  damage: 0.6,  synergy: 1.35 };
-    rules.ring    = { ...rules.ring,    synergy: 1.35 };
-    rules.amulet  = { ...rules.amulet,  synergy: 1.3 };
-  } else if (focus?.quarterstaff) {
-    return defaultQuarterstaffSlotRules();
-  } else if (focus?.unarmed) {
-    rules.weapon  = { damage: 0, synergy: 0, defense: 0, resistance: 0, mobility: 0 };
-    rules.offhand = { damage: 0, synergy: 0, defense: 0, resistance: 0, mobility: 0 };
-    rules.quiver  = { damage: 0, synergy: 0, defense: 0, resistance: 0, mobility: 0 };
-    rules.gloves  = { damage: 1.45, synergy: 1.45, defense: 1.0, resistance: 0.9, attributes: 1.2 };
-    rules.ring    = { resistance: 1.2, attributes: 1.4, damage: 1.2, synergy: 1.2 };
-    rules.amulet  = { attributes: 1.5, damage: 1.2, synergy: 1.2, resistance: 1.0 };
-  }
-  return rules;
+  return `<p class="mini-note good-text"><strong>Judging items for this character:</strong> ${escapeHtml(describePobFocus(BUILD_PROFILES.pobBuild.focus))}. No guide is needed, but importing one adds target gear and gems for each stage.</p>`;
 }
 
 function commonBuildName(stages) {
@@ -1654,135 +1445,6 @@ function commonBuildName(stages) {
   for (const name of cleaned) counts.set(name, (counts.get(name) || 0) + 1);
   const best = [...counts.entries()].sort((a, b) => b[1] - a[1] || b[0].length - a[0].length)[0]?.[0] || cleaned[0];
   return `${normalizeGuideNameText(best) || "Imported PoE2 Build"} (${stages.length} stages)`;
-}
-
-function weightsForStage(stage) {
-  if (stage.minLevel >= 60) return { damage: 1.25, defense: 1.25, attributes: 0.9, resistance: 1.25, mobility: 1.0, synergy: 1.45 };
-  if (stage.minLevel >= 42) return { damage: 1.15, defense: 1.1, attributes: 1.0, resistance: 1.15, mobility: 1.05, synergy: 1.35 };
-  if (stage.minLevel >= 24) return { damage: 1.08, defense: 1.0, attributes: 1.15, resistance: 1.0, mobility: 1.15, synergy: 1.3 };
-  return { damage: 1.0, defense: 0.9, attributes: 1.35, resistance: 0.9, mobility: 1.25, synergy: 1.15 };
-}
-
-function buildImportedRules(stages, pobBuild = null, precomputedFocus = null) {
-  const focus = precomputedFocus || inferBuildFocus(buildFocusText(stages));
-
-  // Dynamic weight modifiers based on Keystones
-  const keystones = pobBuild?.keystones || [];
-  const hasBloodMagic = keystones.some(k => /blood magic/i.test(k));
-  const hasPreciseTechnique = keystones.some(k => /precise technique/i.test(k));
-  const hasHollowPalm = keystones.some(k => /hollow palm|hollow focus|way of the stonefist/i.test(k)) || focus.unarmed;
-
-  const rules = [...defaultGenericRules()];
-
-  if (hasBloodMagic) {
-    rules.push({
-      match: /maximum mana|mana regeneration|mana reservation/i,
-      category: "synergy",
-      points: -10,
-      note: "⚠️ Blood Magic removes Mana. Mana stats are useless."
-    });
-  } else {
-    rules.push({
-      match: /maximum mana/i,
-      category: "defense",
-      points: 3
-    });
-  }
-
-  if (hasPreciseTechnique) {
-    rules.push({
-      match: /critical hit chance|critical damage/i,
-      category: "damage",
-      points: -10,
-      note: "⚠️ Precise Technique prevents Critical Strikes. Crit is useless."
-    });
-    rules.push({
-      match: /accuracy rating/i,
-      category: "damage",
-      points: 15,
-      note: "Accuracy rating (highly valued for Precise Technique)."
-    });
-  } else {
-    rules.push({
-      match: /critical hit chance|critical damage/i,
-      category: "damage",
-      points: 2,
-      note: "Low priority until the selected guide stage actually swaps into crit scaling."
-    });
-    rules.push({
-      match: /accuracy rating/i,
-      category: "damage",
-      points: 4
-    });
-  }
-
-  // Universal PoE2 Spirit resource rule and Gear Sockets
-  rules.unshift(
-    { match: /\+\d+\s+to\s+spirit|%\s+increased\s+spirit|\bspirit\b/i, category: "synergy", points: 14, label: "Spirit", note: "Spirit is vital in PoE2 to run persistent buffs, auras, and minion reservations." },
-    { match: /has\s+\d+\s+socket|socketed\s+gems|socketed\s+runes|socketed\s+soul\s+cores/i, category: "synergy", points: 12, label: "gear sockets", note: "Allows socketing powerful Soul Cores and Runes." }
-  );
-
-  if (focus.cold) {
-    rules.unshift({ match: /cold damage to attacks|adds .* cold damage|cold damage/i, category: "synergy", points: 17, note: "The imported build appears to use Ice/cold scaling, so cold damage is highly relevant." });
-  }
-  if (focus.lightning) {
-    rules.unshift({ match: /lightning damage to attacks|adds .* lightning damage|lightning damage|elemental damage with attacks/i, category: "synergy", points: 17, note: "The imported build uses lightning skills or mechanics, so lightning/elemental attack scaling is highly relevant." });
-  }
-  if (focus.fire) {
-    rules.unshift({ match: /fire damage to attacks|adds .* fire damage|fire damage|elemental damage with attacks|fire penetration|ignite/i, category: "synergy", points: 17, note: "The imported build utilizes Fire scaling, so fire/elemental damage is highly relevant." });
-  }
-  if (focus.chaos) {
-    rules.unshift({ match: /chaos damage|adds .* chaos damage|poison|wither|chaos penetration/i, category: "synergy", points: 18, note: "The imported build utilizes Chaos/Poison scaling, so chaos modifiers are top priority." });
-  }
-  if (focus.physical) {
-    rules.unshift({ match: /physical damage|adds .* physical damage|bleed|puncture/i, category: "damage", points: 15, note: "The imported build scales Physical/Bleed damage." });
-  }
-  if (focus.quarterstaff) {
-    rules.unshift(
-      { match: /quarterstaff|melee damage|damage with staves|attack speed|adds .* damage to attacks|melee physical damage/i, category: "synergy", points: 18, label: "quarterstaff melee damage", note: "Quarterstaff Monk scales attack speed, flat added damage, and melee/staff damage." },
-      { match: /bow skills|projectile skills|arrows?|quivers?/i, category: "synergy", points: -15, label: "bow / quiver stats", note: "⚠️ Quarterstaff Monk does not use bows, arrows, or quivers." }
-    );
-  }
-  if (focus.unarmed) {
-    rules.unshift(
-      { match: /unarmed|melee damage|attack speed|adds .* damage to attacks|melee physical damage/i, category: "synergy", points: 18, label: "unarmed damage", note: "Unarmed builds scale attack speed, flat added damage, and melee multipliers without weapon requirements." },
-      { match: /bow skills|projectile skills|arrows?|quivers?|quarterstaff|staff|staves|weapon damage/i, category: "synergy", points: -15, label: "weapon / quiver stats", note: "⚠️ Unarmed builds do not equip weapons or quivers." }
-    );
-  }
-  if (focus.bow || focus.crossbow) {
-    rules.unshift({ match: /projectile skills|projectile damage|bow skills|crossbow skills|quiver/i, category: "synergy", points: 14, note: "The imported build appears projectile/bow focused." });
-    rules.unshift({ match: /attack speed|reload speed/i, category: "damage", points: 13, note: "The imported build is attack/projectile based, so attack speed/reload speed matters." });
-  }
-  if (focus.minion) {
-    // Minion armies deal damage through their summons, so minion/Spirit stats
-    // are the core damage/defense scaling for this build — not off-plan noise.
-    rules.unshift(
-      { match: /minions deal .*% (increased|more) damage|minion damage/i, category: "synergy", points: 18, label: "minion damage", note: "Directly scales your summoned minions — the core damage stat for this build." },
-      { match: /minion attack speed|minion cast speed|minion attack and cast speed/i, category: "synergy", points: 15, label: "minion speed", note: "Faster minion attacks/casts — high value for a minion army." },
-      { match: /minions? have .*% (increased|to) (all )?(elemental )?resistance|minion (maximum )?life/i, category: "defense", points: 13, label: "minion life/resistance", note: "Keeps your minions alive — a dead minion deals no damage." },
-      { match: /\bspirit\b/i, category: "synergy", points: 16, label: "Spirit", note: "Spirit lets you summon more minions and run more auras — the core resource for a minion army." },
-      { match: /reservation/i, category: "synergy", points: 6, label: "reservation efficiency", note: "Cheaper aura/minion upkeep frees Spirit for more minions." },
-      { match: /minions? deal .*% of (their |your )?damage as extra (fire|cold|lightning|chaos)/i, category: "synergy", points: 10, label: "minion extra elemental damage", note: "Extra elemental damage scales your minions further." },
-      { match: /curse effect|critical hit chance with spells/i, category: "synergy", points: 6, label: "curse/spell support", note: "Supports the curses and spells that set up your minions." }
-    );
-  } else if (!focus.spell) {
-    rules.push({ match: /spell damage|minion damage/i, category: "synergy", points: -10, note: "This does not look relevant to the imported attack build." });
-  }
-  if (hasHollowPalm) {
-    rules.unshift(
-      { match: /evasion rating/i, category: "synergy", points: 16, label: "armour-piece evasion", note: "Hollow Palm gains attack speed from Evasion on equipped armour pieces." },
-      { match: /energy shield/i, category: "synergy", points: 16, label: "armour-piece energy shield", note: "Hollow Palm gains critical chance from Energy Shield on equipped armour pieces." }
-    );
-  }
-  if (focus.poison) {
-    rules.unshift(
-      { match: /poison|damage over time|ailment magnitude|ailment duration/i, category: "synergy", points: 18, label: "poison scaling", note: "The imported build deals its damage with poison." },
-      { match: /adds .* physical damage|adds .* chaos damage/i, category: "synergy", points: 16, label: "poisonable flat damage", note: "Physical and chaos hits are what poison is built from." },
-      // First in the list so the cold/fire/lightning synergy rules do not fire for these lines.
-      { match: /adds .* (?:fire|cold|lightning) damage|(?:fire|cold|lightning) damage to attacks/i, category: "synergy", points: 2, label: "elemental hit damage", note: "Adds hit damage only: elemental damage does not poison. Prefer flat physical or chaos damage." }
-    );
-  }
-  return rules;
 }
 
 function renderImportSummary(profile, failures) {
@@ -1994,322 +1656,63 @@ function inferSlotFromItem(item) {
   return "unknown";
 }
 
-function slotMismatch(item, selectedSlot) {
-  const inferred = inferSlotFromItem(item);
-  if (inferred === "unknown") return null;
-  if (selectedSlot === inferred) return null;
-  if (selectedSlot === "weapon" && item.itemClass && /weapon|bow|crossbow/i.test(item.itemClass)) return null;
-  return { inferred, selected: selectedSlot };
-}
-
-// Stat-rule scoring only understands numeric affixes. Unique items frequently carry
-// a mechanic instead — a granted skill, a reservation waiver, a free support, a
-// passive allocation, a status immunity — whose value comes from what it *unlocks*,
-// not from a point total. These patterns catch that mechanic text so the coach can
-// say "this may be underrated by its score" instead of just reporting a low number.
-const BUILD_ENABLING_PATTERNS = [
-  {
-    id: "grants-skill",
-    match: /grants?\s+(level\s+\d+\s+)?[\w' -]+?\bskill\b/i,
-    label: "Grants a skill",
-    reason: line => `Grants a skill for free ("${line}"). This can replace a gem slot or unlock a mechanic your build depends on — losing it means finding that skill another way.`,
-  },
-  {
-    id: "socketed-support",
-    match: /socketed (gems|skills) are supported by/i,
-    label: "Free support gem",
-    reason: line => `Supports socketed skills for free ("${line}"). This effectively gives you an extra support gem slot — replacing this item costs you that support somewhere else.`,
-  },
-  {
-    id: "reservation",
-    match: /no reservation|reservation efficiency|reduced (mana|spirit) reservation|reservation.*cost/i,
-    label: "Reservation reduction",
-    reason: line => `Reduces or removes a reservation cost ("${line}"). This can be what lets you fit your current aura/minion setup — losing it may mean you can no longer run everything you currently have active.`,
-  },
-  {
-    id: "allocates",
-    match: /\ballocates?\s+[\w' -]{3,}/i,
-    label: "Grants a passive",
-    reason: line => `Grants a passive tree node for free ("${line}"). Removing this item means finding those points elsewhere on the tree.`,
-  },
-  {
-    id: "status-immunity",
-    match: /cannot be (frozen|chilled|ignited|shocked|stunned|poisoned)/i,
-    label: "Status immunity",
-    reason: line => `Grants immunity to a status ailment ("${line}"). This is a defensive mechanic, not a stat — losing it reopens a death risk the score doesn't show.`,
-  },
-];
-
-function detectBuildEnabling(item) {
-  const hits = [];
-  const seen = new Set();
-  for (const rawLine of item.mods || []) {
-    const line = String(rawLine || "").trim();
-    for (const pattern of BUILD_ENABLING_PATTERNS) {
-      if (!seen.has(pattern.id) && pattern.match.test(line)) {
-        seen.add(pattern.id);
-        hits.push({ id: pattern.id, label: pattern.label, line, reason: pattern.reason(line) });
-      }
-    }
-  }
-  return hits;
-}
-
-function buildUtilityStars(buildEnabling) {
-  return buildEnabling && buildEnabling.length ? Math.min(5, buildEnabling.length + 1) : 0;
-}
-
-function renderUtilityStars(stars) {
-  return "★".repeat(stars) + "☆".repeat(5 - stars);
-}
-
-// Different slots can carry very different point budgets by design (a weapon
-// stacks attack speed + crit + flat damage; an amulet mostly carries life/
-// resistance/attributes at 1x multipliers). Comparing raw totals across slots
-// would always flag low-budget slots like amulet/ring/belt as "weakest" no
-// matter how good the equipped item is. This estimates each slot's own
-// realistic ceiling — the best single rule per category, scaled by that
-// slot's own multipliers — so "weakest slots" can rank relative shortfall
-// instead of absolute points.
-function slotScoreCeiling(profile, slot, stageKey) {
-  const stageWeights = profile.stages[stageKey] || {};
-  const slotWeights = profile.slotRules[slot] || {};
-  const bestByCategory = {};
-  for (const rule of profile.statRules) {
-    if (rule.points <= 0) continue;
-    if ((rule.points) > (bestByCategory[rule.category] || 0)) bestByCategory[rule.category] = rule.points;
-  }
-  let ceiling = 0;
-  for (const [category, points] of Object.entries(bestByCategory)) {
-    const slotMultiplier = slotWeights[category] ?? 1;
-    const stageMultiplier = stageWeights[category] ?? profile.baseWeights[category] ?? 1;
-    ceiling += points * slotMultiplier * stageMultiplier;
-  }
-  return Math.max(ceiling, 1);
-}
-
-function scoreItem(item, profile, slot, stageKey) {
-  const scores = Object.fromEntries(SCORE_KEYS.map(key => [key, 0]));
-  const hits = [];
-  const warnings = [];
-  const stageWeights = profile.stages[stageKey] || {};
-  const slotWeights = profile.slotRules[slot] || {};
-  const usedLineCategories = new Set();
-  // A weapon's damage lines mean nothing without its base damage, so score the result.
-  const weapon = slot === "weapon" && typeof GuideProgress !== "undefined"
-    ? GuideProgress.weaponScore(item.raw, stageWeights.data, getPlayerLevel(), profile.focus) : null;
-  if (weapon) {
-    scores.damage += weapon.points;
-    hits.push({ line: "Weapon damage", category: "damage", points: weapon.points, note: weapon.note });
-  }
-  const scoredMods = weapon ? item.mods.filter(line => !GuideProgress.isWeaponDamageLine(line)) : item.mods;
-
-  for (const line of scoredMods) {
-    for (const rule of profile.statRules) {
-      if (rule.match.test(line)) {
-        // Do not let one mod produce duplicate advice in the same category.
-        const hitKey = `${line.toLowerCase()}::${rule.category}`;
-        if (usedLineCategories.has(hitKey)) continue;
-        usedLineCategories.add(hitKey);
-
-        const keystones = window.currentPobbBuild?.keystones || [];
-        const hasBloodMagic = keystones.some(k => /blood magic/i.test(k));
-        const hasPreciseTechnique = keystones.some(k => /precise technique/i.test(k));
-
-        let base = rule.points;
-        let note = rule.note;
-        // Bonded mods are conditional — only active with a matching bonded piece
-        if (/^bonded:/i.test(line)) {
-          base = Math.round(base * 0.3);
-          note = `(Bonded — only active with the matching item) ${note}`;
-        }
-        if (hasBloodMagic && /maximum mana|mana regeneration|mana reservation/i.test(line)) {
-          base = -10;
-          note = "⚠️ Blood Magic removes Mana. Mana stats are useless.";
-        }
-        if (hasPreciseTechnique && /critical hit chance|critical damage/i.test(line)) {
-          base = -10;
-          note = "⚠️ Precise Technique prevents Critical Strikes. Crit is useless.";
-        }
-        if (hasPreciseTechnique && /accuracy rating/i.test(line)) {
-          base = Math.max(base, 15);
-          note = "Accuracy rating (highly valued for Precise Technique).";
-        }
-        const currentHitChance = Number(window.currentPobbBuild?.stats?.hitChance);
-        if (Number.isFinite(currentHitChance) && /accuracy rating/i.test(line)) {
-          if (currentHitChance <= 70) {
-            base = Math.max(base, 18);
-            note = `Accuracy rating (CRITICAL: current hit chance is only ${currentHitChance}%).`;
-          } else if (currentHitChance <= 80) {
-            base = Math.max(base, 14);
-            note = `Accuracy rating (important: current hit chance is ${currentHitChance}%).`;
-          } else if (currentHitChance >= 95) {
-            base = Math.round(base * 0.25);
-            note = `Accuracy rating (low value: hit chance is already ${currentHitChance}%).`;
-          }
-        }
-        const slotMultiplier = slotWeights[rule.category] ?? 1;
-        const stageMultiplier = stageWeights[rule.category] ?? profile.baseWeights[rule.category] ?? 1;
-        const actMult = typeof actContextMult === "function" ? actContextMult(rule.category, getPlayerLevel()) : 1;
-        const points = Math.round(base * slotMultiplier * stageMultiplier * actMult);
-        scores[rule.category] += points;
-        hits.push({ line, category: rule.category, points, note });
-        if (points < 0) warnings.push(rule.note);
-      }
-    }
-  }
-
-  for (const line of scoredMods) {
-    const bonus = typeof GuideProgress !== "undefined" ? GuideProgress.guideBonus(line, slot, stageWeights.data) : null;
-    if (!bonus) continue;
-    scores.synergy += bonus.points;
-    hits.push({ line, category: "synergy", points: bonus.points, note: bonus.note });
-  }
-
-  const mismatch = slotMismatch(item, slot);
-  if (mismatch) {
-    warnings.push(`This item looks like ${label(mismatch.inferred)}, but the selected slot is ${label(mismatch.selected)}.`);
-  }
-
-  const playerLevel = getPlayerLevel();
-  if (item.requiredLevel && item.requiredLevel > playerLevel) {
-    warnings.push(`Requires level ${item.requiredLevel}, but player level is ${playerLevel}.`);
-  }
-
-  const attributeProblem = getAttributeRequirementProblem(item, getPlayerAttributes());
-  if (attributeProblem) warnings.push(formatAttributeRequirementProblem(attributeProblem));
-
-  const buildEnabling = detectBuildEnabling(item);
-
-  const total = Object.values(scores).reduce((sum, value) => sum + value, 0);
-  return { item, scores, total, hits, warnings, mismatch, attributeProblem, buildEnabling };
-}
-
-function analyze() {
+/** Asks the AI about the replacement, with the pasted current item as the equipped one. */
+async function analyze() {
   const currentText = currentItem.value.trim();
-  const newText = newItem.value.trim();
-  if (!currentText || !newText) {
-    results.classList.remove("hidden");
-    results.innerHTML = `<article class="panel result-header"><div class="verdict warn">Paste both items first</div><p class="subtitle">Add your current item and the replacement item so the tool can compare them.</p></article>`;
+  const itemText = newItem.value.trim();
+  results.classList.remove("hidden");
+  if (!itemText) {
+    results.innerHTML = `<article class="panel result-header"><div class="verdict warn">Paste the replacement item first</div></article>`;
     return;
   }
-
-  const profile = getProfile();
-  const slot = slotSelect.value;
-  const stage = stageSelect.value;
-  const current = scoreItem(parseItem(currentText), profile, slot, stage);
-  const replacement = scoreItem(parseItem(newText), profile, slot, stage);
-  const diff = diffScores(current.scores, replacement.scores);
-  const totalDiff = replacement.total - current.total;
-  const verdict = getVerdict(totalDiff, diff, slot, current, replacement);
-
-  results.classList.remove("hidden");
-  results.innerHTML = renderResults({ profile, slot, stage, current, replacement, diff, totalDiff, verdict });
+  const button = document.querySelector("#analyzeBtn");
+  button.disabled = true;
+  results.innerHTML = `<article class="panel result-header"><div class="verdict warn">Thinking…</div></article>`;
+  const res = await window.poe2Coach.judgeItem({ itemText, currentText, session: buildSessionData() })
+    .catch(err => ({ ok: false, error: err.message }));
+  button.disabled = false;
+  results.innerHTML = renderJudgement(res);
 }
 
-function diffScores(a, b) {
-  return Object.fromEntries(SCORE_KEYS.map(key => [key, b[key] - a[key]]));
-}
+const VERDICTS = {
+  equip: ["good", "Equip"], use: ["good", "Use"], sidegrade: ["warn", "Sidegrade"], later: ["warn", "Save for later"],
+  keep: ["bad", "Keep what you have"], skip: ["bad", "Skip"], avoid: ["bad", "Avoid"],
+};
 
-function getVerdict(totalDiff, diff, slot, current, replacement) {
-  const playerLevel = getPlayerLevel();
-  if (replacement?.item?.requiredLevel && replacement.item.requiredLevel > playerLevel) {
-    return {
-      text: "Too high level",
-      tone: "warn",
-      opinion: `The replacement requires level ${replacement.item.requiredLevel}, but your player level is ${playerLevel}. It may be good later, but you should not equip it yet.`
-    };
-  }
-  if (replacement?.attributeProblem) {
-    return {
-      text: "Missing attributes",
-      tone: "warn",
-      opinion: `${formatAttributeRequirementProblem(replacement.attributeProblem)} It may be a good item later, but you cannot safely treat it as an upgrade until that requirement is fixed.`
-    };
-  }
-  if (replacement?.mismatch) {
-    return {
-      text: "Check selected slot",
-      tone: "warn",
-      opinion: `The replacement appears to be ${label(replacement.mismatch.inferred)}, but you are comparing it as ${label(slot)}. Change the gear slot before trusting the score.`
-    };
-  }
-  if (current?.mismatch) {
-    return {
-      text: "Current slot mismatch",
-      tone: "warn",
-      opinion: `The current item appears to be ${label(current.mismatch.inferred)}, but the selected slot is ${label(slot)}. Change the gear slot or reload the guide target.`
-    };
-  }
-  if (totalDiff >= 25) return { text: "Equip now", tone: "good", opinion: "This looks like a clear upgrade for the selected build stage." };
-  if (totalDiff >= 10) return { text: "Likely upgrade", tone: "good", opinion: "This is probably worth using, especially if it fixes a requirement or resistance gap." };
-  if (totalDiff >= 1) return { text: "Small upgrade / sidegrade", tone: "warn", opinion: "This is close. Equip it if the specific positives solve a current problem." };
-  if (totalDiff > -10) return { text: "Mostly sidegrade", tone: "warn", opinion: "The new item is not clearly better. Use the details below to decide if the tradeoff is worth it." };
-  return { text: "Keep current item", tone: "bad", opinion: "The replacement looks worse for this build profile right now." };
-}
-
-function renderResults(data) {
-  const { profile, slot, stage, current, replacement, diff, totalDiff, verdict } = data;
-  const stageLabel = profile.stages[stage]?.label || stage;
-  const positives = replacement.hits.filter(hit => hit.points > 0).sort((a, b) => b.points - a.points).slice(0, 8);
-  const negatives = [
-    ...replacement.hits.filter(hit => hit.points < 0).sort((a, b) => a.points - b.points).map(hit => `${hit.line} (${formatScore(hit.points)})`),
-    ...replacement.warnings.filter((warning, index, arr) => arr.indexOf(warning) === index)
+function renderJudgement(res) {
+  const facts = res.facts || {};
+  const factLines = [
+    ...(facts.unmetRequirements || []).map(text => `Can't be worn yet: needs ${text}`),
+    ...(facts.swaps || []).filter(swap => !res.advice?.replaces || swap.replaces === res.advice.replaces).flatMap(swap => swap.facts),
   ];
-  const deltas = Object.entries(diff).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
-
+  const factCard = `<article class="panel analysis-card"><h3>What changes</h3>${renderList(factLines, "", "No computed changes.")}
+    ${(facts.dataWarnings || []).map(text => `<p class="mini-note">${escapeHtml(text)}</p>`).join("")}</article>`;
+  if (!res.ok) {
+    return `<article class="panel result-header"><div class="verdict warn">No recommendation</div><p class="subtitle">${escapeHtml(res.error)}</p></article>
+      <section class="analysis-grid">${factCard}</section>`;
+  }
+  const { advice } = res;
+  const [tone, name] = VERDICTS[advice.verdict];
+  const cited = claims => claims.map(claim => `${claim.stat} — ${claim.why}`);
   return `
     <article class="panel result-header">
-      <div class="verdict ${verdict.tone}">${verdict.text}</div>
-      <h2>${escapeHtml(replacement.item.name)} vs ${escapeHtml(current.item.name)}</h2>
-      <p class="subtitle">
-        ${verdict.opinion} Build: <strong>${escapeHtml(profile.name)}</strong>. Slot: <strong>${escapeHtml(label(slot))}</strong>. Stage: <strong>${escapeHtml(stageLabel)}</strong>.
-      </p>
+      <div class="verdict ${tone}">${name}</div>
+      <h2>${escapeHtml(advice.headline)}</h2>
+      <p class="subtitle">${escapeHtml(advice.reason)}</p>
+      <p class="mini-note">Confidence: ${escapeHtml(advice.confidence)} · ${escapeHtml(res.model)}</p>
     </article>
-
-    <section class="score-grid">
-      ${renderScoreCard("Total", totalDiff)}
-      ${deltas.map(([key, value]) => renderScoreCard(label(key), value)).join("")}
-    </section>
-
     <section class="analysis-grid">
-      <article class="panel analysis-card">
-        <h3>Why it helps</h3>
-        ${renderList(positives.map(hit => `${hit.line} (${formatScore(hit.points)})`), "good", "No major positive matches found.")}
-      </article>
-      <article class="panel analysis-card">
-        <h3>Possible problems</h3>
-        ${renderList(negatives, "bad", "No obvious off-build stats found.")}
-      </article>
-      <article class="panel analysis-card">
-        <h3>Opinion</h3>
-        ${renderOpinion(totalDiff, diff, slot)}
-      </article>
-    </section>
-  `;
-}
-
-function renderScoreCard(title, value) {
-  const className = value > 0 ? "positive" : value < 0 ? "negative" : "neutral";
-  return `<article class="panel score-card"><span>${escapeHtml(title)}</span><strong class="${className}">${formatScore(value)}</strong></article>`;
+      <article class="panel analysis-card"><h3>What you gain</h3>${renderList(cited(advice.gains), "good", "Nothing that helps this character.")}</article>
+      <article class="panel analysis-card"><h3>What you give up</h3>${renderList(cited(advice.losses), "bad", "Nothing important.")}</article>
+      ${factCard}
+      <article class="panel analysis-card"><h3>Good to know</h3>${renderList([advice.lookFor && `A real upgrade here: ${advice.lookFor}`, ...advice.unknowns.map(note => `Not known: ${note}`)].filter(Boolean), "warn", "—")}</article>
+    </section>`;
 }
 
 function renderList(items, className, empty) {
   if (!items.length) return `<p class="subtitle small">${escapeHtml(empty)}</p>`;
   return `<ul>${items.map(item => `<li class="${className}">${escapeHtml(item)}</li>`).join("")}</ul>`;
 }
-
-function renderOpinion(totalDiff, diff, slot) {
-  const notes = [];
-  if (diff.attributes >= 10) notes.push("This may be worth using if you are struggling with Str/Dex/Int requirements.");
-  if (slot === "boots" && diff.mobility > 0) notes.push("Movement speed on boots is a big practical upgrade while playing.");
-  if (diff.resistance >= 10) notes.push("This helps your resistance situation, which can matter more than small DPS changes.");
-  if (diff.damage < -10 && totalDiff > 0) notes.push("You are losing damage, but other stats may be solving a bigger problem.");
-  if (diff.synergy < 0) notes.push("Some stats look off-plan for the selected build profile.");
-  if (!notes.length) notes.push(totalDiff >= 0 ? "The new item is usable. Check whether the positive categories match what your character currently lacks." : "The current item is probably safer unless the replacement fixes a hidden requirement issue.");
-  return `<ul>${notes.map(note => `<li class="warn">${escapeHtml(note)}</li>`).join("")}</ul>`;
-}
-
 
 function getPlayerLevel() {
   const value = Number(playerLevelInput?.value || 1);
@@ -2347,7 +1750,7 @@ function syncPlayerLevelToStage(stageData) {
   if (!stageData || document.activeElement === playerLevelInput) return;
   const current = Number(playerLevelInput.value || 0);
   // Do not overwrite an imported/manual player level just because a guide stage was rendered.
-  // Stage selection should guide scoring, while actual player level stays whatever the user/PoB import says.
+  // Stage selection picks the guide stage, while actual player level stays whatever the user/PoB import says.
   if (!current) {
     playerLevelInput.value = stageData.minLevel || 1;
   }
@@ -2444,7 +1847,7 @@ function aggregateGearTotals(items) {
     addedFireAvg: 0,
   };
   for (const entry of items) {
-    const stats = entry.scored?.item?.stats || {};
+    const stats = entry.item?.stats || {};
     for (const key of ["str", "dex", "int", "life", "fireRes", "coldRes", "lightningRes", "chaosRes", "allRes", "movementSpeed", "attackSpeed", "bowSkillDamage", "projectileDamage"]) {
       totals[key] += stats[key] || 0;
     }
@@ -2454,301 +1857,6 @@ function aggregateGearTotals(items) {
     totals.addedFireAvg += ((stats.addedFireMin || 0) + (stats.addedFireMax || 0)) / 2;
   }
   return totals;
-}
-
-function getActContext() {
-  return (typeof document !== "undefined" ? document.getElementById("actSelect")?.value : null) || "auto";
-}
-
-const ACT_CONTEXT_WEIGHTS = {
-  act1:     { resistance: 0.5,  attributes: 1.4, mobility: 1.4, defense: 0.8, damage: 1.25 },
-  act2:     { resistance: 0.75, attributes: 1.2, mobility: 1.3, defense: 0.9, damage: 1.25 },
-  act2plus: { resistance: 1.3,  defense: 1.2,  attributes: 0.9, damage: 1.1 },
-  act3plus: { resistance: 1.3,  defense: 1.2,  attributes: 0.9, damage: 1.1 },
-  maps:     { damage: 1.2,      synergy: 1.25, resistance: 1.4, defense: 1.25, attributes: 0.7 },
-};
-
-function getEffectiveActContext(playerLevel = 1) {
-  const raw = getActContext();
-  if (raw !== "auto") {
-    if (raw === "act2plus") return "act3plus";
-    if (ACT_CONTEXT_WEIGHTS[raw]) return raw;
-  }
-  const lvl = Number(playerLevel) || getPlayerLevel() || 1;
-  if (lvl <= 15) return "act1";
-  if (lvl <= 25) return "act2";
-  if (lvl <= 64) return "act3plus";
-  return "maps";
-}
-
-function actContextMult(category, playerLevel = 1) {
-  const effectiveAct = getEffectiveActContext(playerLevel);
-  const w = ACT_CONTEXT_WEIGHTS[effectiveAct] || {};
-  return w[category] ?? 1.0;
-}
-
-function getLevelResistTarget(playerLevel = 1) {
-  const lvl = Number(playerLevel) || 1;
-  if (lvl <= 15) return { target: 15, minAcceptable: 0, criticalThreshold: -30, stageName: "Act 1", isEndgame: false };
-  if (lvl <= 28) return { target: 25, minAcceptable: 0, criticalThreshold: -20, stageName: "Act 2", isEndgame: false };
-  if (lvl <= 42) return { target: 50, minAcceptable: 20, criticalThreshold: -10, stageName: "Act 3", isEndgame: false };
-  if (lvl <= 64) return { target: 65, minAcceptable: 40, criticalThreshold: 0, stageName: "Acts 4-6", isEndgame: false };
-  return { target: 75, minAcceptable: 60, criticalThreshold: 0, stageName: "Maps / Endgame", isEndgame: true };
-}
-
-function buildNeededStats({ rows, equippedRows = [], futureRows = [], gearTotals, requirementProblems, profile, stageKey, playerLevel, playerAttrs }) {
-  const needs = [];
-  const effectiveAct = getEffectiveActContext(playerLevel);
-  const isEarly = effectiveAct === "act1" || effectiveAct === "act2" || playerLevel <= 25;
-  const isMid = effectiveAct === "act3plus" || (playerLevel >= 26 && playerLevel <= 64);
-  const isLate = effectiveAct === "maps" || playerLevel >= 65;
-
-  const allPastedAreFuture = rows.some(row => row.entry) && futureRows.length > 0 && equippedRows.length === 0;
-  if (allPastedAreFuture && playerLevel <= 1 && playerAttrs.str === 0 && playerAttrs.dex === 0 && playerAttrs.int === 0) {
-    needs.push("Player level/attributes look unset. Enter your real level and Str/Dex/Int before trusting requirement warnings.");
-  }
-
-  // Differentiate immediate attribute requirements (current gear or near-level items <= playerLevel + 5)
-  // from distant future gear (e.g. req level 70 while player is level 16)
-  const nearOrEquippedMissing = [];
-  const distantFutureMissing = [];
-  for (const row of rows) {
-    if (!row.attrProblem?.missing?.length) continue;
-    const itemReqLevel = Number(row.entry?.scored.item.requiredLevel || 0);
-    const isNear = itemReqLevel <= playerLevel + 5;
-    for (const miss of row.attrProblem.missing) {
-      if (isNear) {
-        nearOrEquippedMissing.push(miss);
-      } else {
-        distantFutureMissing.push(miss);
-      }
-    }
-  }
-
-  const byAttr = {};
-  for (const miss of nearOrEquippedMissing) byAttr[miss.key] = Math.max(byAttr[miss.key] || 0, miss.shortBy);
-  for (const [key, shortBy] of Object.entries(byAttr)) {
-    const name = { str: "Strength", dex: "Dexterity", int: "Intelligence" }[key];
-    needs.push(`+${shortBy} ${name} needed to equip your current/near-level gear. Best places to fix it: amulet, rings, helmet, or belt.`);
-  }
-  if (!nearOrEquippedMissing.length && distantFutureMissing.length && isEarly) {
-    needs.push("Some distant future gear targets need higher attributes eventually, but don't divert your early leveling build to fix them yet.");
-  }
-
-  if (futureRows.some(row => row.levelProblem)) {
-    needs.push(`Some pasted items are above player level ${playerLevel}. They are treated as future upgrades and not counted in current gear totals.`);
-  }
-
-  // Hit chance / Accuracy check
-  const hitChance = Number(window.currentPobbBuild?.stats?.hitChance);
-  if (Number.isFinite(hitChance) && hitChance > 0) {
-    if (hitChance <= 75) {
-      needs.unshift(`CRITICAL: Hit chance is only ${hitChance}% (over ${100 - hitChance}% of your attacks miss!). Prioritize Accuracy Rating on gloves, rings, helmet, or the passive tree immediately.`);
-    } else if (hitChance < 88) {
-      needs.push(`Hit chance is ${hitChance}%. Adding Accuracy Rating on gloves or jewelry will give a noticeable DPS boost by reducing misses.`);
-    }
-  }
-
-  if (equippedRows.length) {
-    if (gearTotals.movementSpeed <= 0) {
-      needs.push("Movement speed boots should be a top priority; they make leveling feel much better.");
-    } else if (gearTotals.movementSpeed < 15) {
-      needs.push(`Boots only have ${gearTotals.movementSpeed}% movement speed. 10% is better than before, but upgrading to 15–20%+ will make campaign navigation much faster.`);
-    }
-  }
-
-  // Level-scaled resistance check
-  if (equippedRows.length) {
-    const targetInfo = getLevelResistTarget(playerLevel);
-    const finalRes = window.currentPobbBuild?.stats?.resistances || null;
-    const lowRes = [];
-    if (finalRes && Object.keys(finalRes).length) {
-      if (Number(finalRes.fire) < targetInfo.target) lowRes.push("Fire");
-      if (Number(finalRes.cold) < targetInfo.target) lowRes.push("Cold");
-      if (Number(finalRes.lightning) < targetInfo.target) lowRes.push("Lightning");
-    } else {
-      const minRes = isEarly ? 0 : isMid ? 30 : 60;
-      if (gearTotals.fireRes + gearTotals.allRes < minRes) lowRes.push("Fire");
-      if (gearTotals.coldRes + gearTotals.allRes < minRes) lowRes.push("Cold");
-      if (gearTotals.lightningRes + gearTotals.allRes < minRes) lowRes.push("Lightning");
-    }
-    if (lowRes.length) {
-      if (isLate) {
-        needs.push(`Cap ${lowRes.join("/")} resistance to 75% on armor or jewelry. In endgame maps, capping resistances is mandatory for survival.`);
-      } else if (isEarly) {
-        const severeNeg = lowRes.filter(name => {
-          const val = finalRes ? Number(finalRes[name.toLowerCase()]) : (gearTotals[`${name.toLowerCase()}Res`] + gearTotals.allRes);
-          return val < 0;
-        });
-        if (severeNeg.length) {
-          needs.push(`${severeNeg.join("/")} resistance is negative. Look for a modest resist roll on rings/belt for Act 2, but prioritize weapon flat damage and life.`);
-        }
-      } else {
-        needs.push(`Look for ${lowRes.join("/")} resistance on armor or jewelry to reach ~${targetInfo.target}% for ${targetInfo.stageName}.`);
-      }
-    }
-  }
-
-  if (equippedRows.length && (gearTotals.life || 0) < (isEarly ? 20 : isLate ? 120 : 60)) {
-    needs.push("Look for more +maximum Life on armor, belt, rings, and amulet.");
-  }
-
-  const focus = profile.focus || inferBuildFocus(profile.name);
-  if (focus.quarterstaff) {
-    const weaponRow = rows.find(r => r.slot === "weapon" && r.entry);
-    const weaponScore = weaponRow?.entry?.scored?.totalScore ?? 0;
-    if (weaponScore > 0 && weaponScore < 50) {
-      needs.push(`Quarterstaff score is only +${weaponScore}. The weapon is one of the weaker functional parts of your setup—if a better staff drops with flat damage and attack speed, that could be a huge upgrade.`);
-    }
-  }
-
-  // Elemental hits do not poison, so a poison build only counts physical damage here.
-  const totalFlatDamage = focus.poison
-    ? (gearTotals.addedPhysicalAvg || 0)
-    : (gearTotals.addedColdAvg || 0) + (gearTotals.addedPhysicalAvg || 0) + (gearTotals.addedLightningAvg || 0) + (gearTotals.addedFireAvg || 0);
-  if (equippedRows.length && totalFlatDamage < (isEarly ? 4 : isLate ? 18 : 9)) {
-    if (focus.poison) {
-      needs.push("Add more flat physical or chaos damage to attacks — those hits are what your poison is built from. Elemental flat damage adds hit damage only.");
-    } else if (focus.quarterstaff) {
-      needs.push("Add more flat physical, lightning, or cold damage to attacks on your quarterstaff, rings, or gloves.");
-    } else if (focus.bow) {
-      needs.push("Add more flat elemental or physical damage to attacks on weapon, quiver, rings, or gloves.");
-    } else if (focus.unarmed) {
-      needs.push("Add more flat damage to attacks on rings, amulet, and gloves.");
-    } else {
-      needs.push("Add more flat physical or elemental damage to attacks on weapon, rings, or gloves.");
-    }
-  }
-
-  if (equippedRows.length) {
-    if (gearTotals.attackSpeed <= 0) {
-      const speedSlots = focus.bow ? "gloves, weapon, or quiver" : focus.quarterstaff ? "quarterstaff and gloves" : focus.unarmed ? "gloves" : "weapon and gloves";
-      needs.push(`Look for attack speed on ${speedSlots} to improve attack responsiveness.`);
-    }
-    if ((isMid || isLate) && focus.bow && (gearTotals.bowSkillDamage + gearTotals.projectileDamage <= 0)) {
-      needs.push("Bow skill damage or projectile damage would improve build synergy.");
-    }
-  }
-
-  if (!needs.length) needs.push("No urgent stat gap detected. Your next upgrade can focus on replacing the lowest-scoring slot.");
-  return [...new Set(needs)].slice(0, 8);
-}
-
-function buildShoppingList(profile, stageKey, rows, playerLevel = 1) {
-  const stageData = profile.stages?.[stageKey]?.data;
-  const guide = stageData?.prioritySlots || {};
-  const focus = profile.focus || inferBuildFocus(profile.name);
-  const isBowBuild = focus.bow || /frost|bow|ice shot|projectile/i.test(profile.name);
-  const isQuarterstaff = focus.quarterstaff || /quarterstaff|monk/i.test(profile.name);
-  const nonCrit = isNonCritStageContext(profile, stageKey);
-  const lvl = Number(playerLevel) || getPlayerLevel() || 1;
-  const isEarly = lvl <= 25;
-  const hitChance = Number(window.currentPobbBuild?.stats?.hitChance);
-  const needsAccuracy = Number.isFinite(hitChance) && hitChance < 88;
-
-  let defaults;
-  if (isQuarterstaff) {
-    defaults = {
-      weapon: ["Flat physical / lightning / fire damage to attacks", "Attack speed", "+% Melee or staff damage", ...(needsAccuracy ? ["Accuracy rating"] : ["Critical damage bonus"])],
-      helmet: isEarly ? ["Life", "Attributes (Dex/Str/Int)", ...(needsAccuracy ? ["Accuracy rating"] : ["Light resistance"])] : ["Life", "Resistance", "Attributes", "Accuracy rating"],
-      body: isEarly ? ["Life", "Armour / Evasion / ES base", "Light resistance"] : ["Life", "High defense base", "Resistance"],
-      gloves: ["Attack speed", ...(needsAccuracy ? ["Accuracy rating"] : []), "Flat damage to attacks", "Life or resistance"],
-      boots: ["Movement speed (15–20%+)", "Life", "Resistance"],
-      ring: isEarly ? [ ...(needsAccuracy ? ["Accuracy rating"] : []), "Flat damage to attacks", "Life", "Modest resistance", "Attributes"] : ["Accuracy rating", "Flat damage to attacks", "Resistance", "Life"],
-      amulet: isEarly ? ["Attributes for skills (Dex/Str/Int)", "Life", "Flat damage to attacks", "Accuracy rating"] : ["Attributes", "+Level to Melee / Strike Skills", "Life", "Resistance"],
-      belt: isEarly ? ["Life", "Strength / attributes", "Modest resistance"] : ["Life", "Resistance", "Strength"],
-    };
-  } else if (isBowBuild) {
-    const flat = flatDamageTerm(focus);
-    const typed = focus.poison ? "Poison chance / magnitude" : focus.cold ? "Cold damage to attacks" : "Elemental damage to attacks";
-    defaults = {
-      weapon: nonCrit ? [`${flat} to attacks`, "+Level to Projectile Skills", "Attack speed", "Bow/projectile damage"] : ["+Level to Projectile Skills", typed, "Critical damage bonus", "Attack speed"],
-      quiver: nonCrit ? [`${flat} to attacks`, "+Level to Projectile Skills", "Attack speed", "Life or resistance"] : ["+Level to Projectile Skills", typed, "Attack speed", "Life or resistance"],
-      helmet: isEarly ? ["Life", "Attributes if needed", "Light resistance"] : ["Life", "Resistance", "Attributes if gems/items are blocked"],
-      body: isEarly ? ["Life", "Strong defensive base", "Light resistance"] : ["Life", "Strong defensive base", "Resistance"],
-      gloves: [`${flat} to attacks`, "Attack speed", "Life or resistance"],
-      boots: ["Movement speed (top leveling priority)", "Life", "Resistance"],
-      ring: isEarly ? [`${flat} to attacks`, "Life", "Attributes", "Modest resistance"] : [`${flat} to attacks`, "Resistance", "Attributes"],
-      amulet: isEarly ? ["Attributes for skills", "+Level to Projectile Skills", "Flat damage", "Life"] : ["+Level to Projectile Skills", "Attributes", "Resistance"],
-      belt: isEarly ? ["Life", "Strength if needed", "Modest resistance"] : ["Life", "Resistance", "Strength if needed"],
-    };
-  } else {
-    defaults = {
-      weapon: ["Flat physical damage to attacks", "Attack speed", "Increased damage"],
-      helmet: isEarly ? ["Life", "Attributes if needed", "Light resistance"] : ["Life", "Resistance", "Attributes if gems/items are blocked"],
-      body: isEarly ? ["Life", "Defensive base", "Light resistance"] : ["Life", "Strong defensive base", "Resistance"],
-      gloves: ["Attack speed", "Flat damage to attacks", "Life or resistance"],
-      boots: ["Movement speed (top leveling priority)", "Life", "Resistance"],
-      ring: isEarly ? ["Flat damage to attacks", "Life", "Attributes", "Modest resistance"] : ["Flat damage to attacks", "Resistance", "Attributes"],
-      amulet: isEarly ? ["Attributes for skills", "Flat damage", "Life"] : ["Attributes", "Life/resistance", "Damage stats if requirements are solved"],
-      belt: isEarly ? ["Life", "Strength/attributes", "Modest resistance"] : ["Life", "Resistance", "Strength/attributes if needed"],
-    };
-    if (focus.bow) {
-      defaults.quiver = ["Flat physical/elemental damage to attacks", "Attack speed", "Life or resistance"];
-    }
-  }
-
-  const allowedSlots = new Set(getAllowedSlotsForFocus(focus));
-  const rawSlots = rows.map(row => row.slot).filter(slot => allowedSlots.has(slot) && (defaults[slot] || guide[slot]));
-  const slots = [...new Set(rawSlots)];
-  const bootSpeed = equippedMovementSpeed(rows);
-  return slots.map(slot => {
-    let items = mergeShoppingTerms([...(guide[slot] || []), ...(defaults[slot] || [])]);
-    if (nonCrit) items = items.filter(item => !/critical|crit/i.test(item));
-    if (focus.poison) items = items.filter(item => !/\b(?:cold|fire|lightning)\b/i.test(item) || /resist/i.test(item));
-    if (slot === "boots" && movementSpeedCovered(bootSpeed, lvl)) {
-      items = items.filter(item => !/movement speed|move speed/i.test(item));
-      items.push(`Keep at least ${bootSpeed}% movement speed when you replace these boots`);
-    }
-    return { slot, items: items.slice(0, 4) };
-  });
-}
-
-/** The flat damage a build wants on gear, by what its skills scale. */
-function flatDamageTerm(focus) {
-  if (focus?.poison) return "Flat physical/chaos damage";
-  if (focus?.cold) return "Flat cold/physical damage";
-  if (focus?.lightning) return "Flat lightning/physical damage";
-  if (focus?.fire) return "Flat fire/physical damage";
-  return "Flat physical damage";
-}
-
-/** Movement speed on the boots in the report rows, in percent. */
-function equippedMovementSpeed(rows) {
-  const boots = (rows || []).find(row => row.slot === "boots" && row.entry);
-  const text = String(boots?.entry?.scored?.item?.raw || (boots?.entry?.scored?.item?.lines || []).join("\n"));
-  return Number(text.match(/(\d+)%\s+increased\s+Movement\s+Speed/i)?.[1] || 0);
-}
-
-/** Campaign boots are fine at 15%; maps want more. */
-function movementSpeedCovered(speed, level) {
-  return Number(speed) >= (Number(level) >= 65 ? 25 : 15);
-}
-
-function mergeShoppingTerms(items) {
-  const seen = new Set();
-  const result = [];
-  for (const item of items) {
-    const text = String(item || "").trim();
-    if (!text) continue;
-    const key = text
-      .toLowerCase()
-      .replace(/is a strong general defensive stat|is a priority on boots|fits the guide damage plan|fits the ice shot plan|if available|while leveling|strong|general|stat|priority/g, "")
-      .replace(/[^a-z0-9]+/g, " ")
-      .trim();
-    const simpleKey = key.includes("movement speed") ? "movement speed"
-      : key.includes("resist") ? "resistance"
-      : key.includes("attribute") || key.includes("str") || key.includes("dex") || key.includes("int") ? "attributes"
-      : key.includes("life") ? "life"
-      : key.includes("attack speed") ? "attack speed"
-      : key.includes("flat") || key.includes("cold") || key.includes("physical") ? "flat damage"
-      : key.includes("bow") || key.includes("projectile") ? "bow projectile"
-      : key;
-    if (seen.has(simpleKey)) continue;
-    seen.add(simpleKey);
-    result.push(text);
-  }
-  return result;
 }
 
 function renderGearTotals(totals) {
@@ -2764,78 +1872,36 @@ function renderGearTotals(totals) {
   return `<div class="totals-grid">${entries.map(([name, value]) => `<div class="total-pill"><span>${escapeHtml(name)}</span><strong>${escapeHtml(value)}</strong></div>`).join("")}</div>`;
 }
 
-function renderShoppingList(shoppingList) {
-  if (!shoppingList.length) return `<p class="subtitle small">No shopping list available yet.</p>`;
-  return `<div class="shopping-grid">${shoppingList.map(group => `<article class="shopping-card"><h4>${escapeHtml(label(group.slot))}</h4><ul>${group.items.map(item => `<li>${escapeHtml(item)}</li>`).join("")}</ul></article>`).join("")}</div>`;
-}
-
 function buildExportText(report) {
   if (!report) return "No health report generated yet.";
-  const { profile, stage, playerLevel, playerAttrs, rows, missing, levelProblems, attributeProblems, pobbWarnings = [], weak, buildEnablingNotes = [], nextSteps, neededStats, gearTotals, resistanceGaps = [], fixSlots = [], shoppingList, count, equippedCount = 0, futureCount = 0 } = report;
-  const lines = [];
-  lines.push("PoE2 Gear Coach Health Report");
-  lines.push(`Build: ${profile.name}`);
-  lines.push(`Stage: ${stage?.label || stageSelect.value}`);
-  lines.push(`Player: Level ${playerLevel}, ${playerAttrs.str} Str / ${playerAttrs.dex} Dex / ${playerAttrs.int} Int`);
-  lines.push(`Parsed items: ${count} (${equippedCount} currently equippable, ${futureCount} future/blocked)`);
-  if (window.currentPobbBuild) {
-    const pb = window.currentPobbBuild;
-    const st = pb.stats || {};
+  const { profile, stage, playerLevel, playerAttrs, rows, missing, levelProblems, attributeProblems, gearTotals, guideProgress } = report;
+  const lines = [
+    "PoE2 Gear Coach Report",
+    `Build: ${profile.name}`,
+    `Stage: ${stage?.label || stageSelect.value}`,
+    `Player: Level ${playerLevel}, ${playerAttrs.str} Str / ${playerAttrs.dex} Dex / ${playerAttrs.int} Int`,
+  ];
+  const section = (title, items) => { if (items.length) lines.push("", `${title}:`, ...items.map(item => `- ${item}`)); };
+  const pob = window.currentPobbBuild;
+  if (pob) {
+    const st = pob.stats || {};
     const r = st.resistances || {};
-    lines.push(`pobb.in import: ${pb.name || "imported build"}`);
-    lines.push(`pobb.in visible stats: Life ${st.life ?? "—"}, ES ${st.es ?? "—"}, eHP ${st.eHP ?? "—"}, DPS ${describeDps(st)}, Res Fire ${r.fire ?? "—"}% / Cold ${r.cold ?? "—"}% / Lightning ${r.lightning ?? "—"}% / Chaos ${r.chaos ?? "—"}%`);
+    section("Imported character", [`Life ${st.life ?? "—"}, ES ${st.es ?? "—"}, eHP ${st.eHP ?? "—"}, DPS ${describeDps(st)}`, `Resistances: Fire ${r.fire ?? "—"}% / Cold ${r.cold ?? "—"}% / Lightning ${r.lightning ?? "—"}% / Chaos ${r.chaos ?? "—"}%`]);
   }
-  lines.push("");
-  lines.push("Gear affix totals (currently equippable items only; pobb.in visible stats are final character stats):");
-  lines.push(`- Attributes from gear: +${gearTotals.str} Str / +${gearTotals.dex} Dex / +${gearTotals.int} Int`);
-  lines.push(`- Life from gear: +${gearTotals.life}`);
-  lines.push(`- Resists from gear: Fire ${gearTotals.fireRes + gearTotals.allRes}% / Cold ${gearTotals.coldRes + gearTotals.allRes}% / Lightning ${gearTotals.lightningRes + gearTotals.allRes}% / Chaos ${gearTotals.chaosRes}%`);
-  lines.push(`- Movement speed: ${gearTotals.movementSpeed}%`);
-  lines.push(`- Flat attack damage avg: Cold ${round1(gearTotals.addedColdAvg)}, Phys ${round1(gearTotals.addedPhysicalAvg)}, Lightning ${round1(gearTotals.addedLightningAvg)}, Fire ${round1(gearTotals.addedFireAvg)}`);
-  lines.push("");
-  if (resistanceGaps.length) {
-    lines.push("Resistance gaps from pobb.in final stats:");
-    resistanceGaps.forEach(gap => {
-      const targetNote = gap.target !== null && gap.toTarget > 0 ? `needs +${gap.toTarget}% to reach level target (${gap.target}%), ` : (gap.target !== null ? `meets target (${gap.target}%), ` : "");
-      lines.push(`- ${gap.name}: ${gap.value}% (${gap.priority}); ${targetNote}+${gap.toCap}% to reach 75% cap.`);
-    });
-    lines.push("");
+  if (window.lastPlan) {
+    lines.push("", window.lastPlan.summary);
+    section("Build health (AI)", window.lastPlan.health.map(entry => `${label(entry.area)}: ${HEALTH_LABELS[entry.state][1]}. ${entry.finding}`));
+    section("Equipped gear (AI)", window.lastPlan.gear.map(entry => `${label(entry.slot)}: ${entry.name}: ${GEAR_LABELS[entry.verdict]?.[1] || "Not judged"}. ${entry.reason}${entry.lookFor ? ` Look for: ${entry.lookFor}` : ""}`));
+    section("What to do next (AI)", window.lastPlan.steps.map(step => `${step.title}: ${step.why} ${step.how}`));
   }
-  if (fixSlots.length) {
-    lines.push("Best slots to fix current problem:");
-    fixSlots.forEach(item => lines.push(`- ${item}`));
-    lines.push("");
-  }
-  lines.push("What stats I need next:");
-  neededStats.forEach(item => lines.push(`- ${item}`));
-  lines.push("");
-  if (report.guideProgress) {
-    lines.push(`Guide checklist (${report.guideProgress.stageLabel}):`);
-    (report.guideProgress.steps.length ? report.guideProgress.steps : ["Everything matches this stage."]).forEach(item => lines.push(`- ${item}`));
-    lines.push("");
-  }
-  lines.push("Next upgrades:");
-  nextSteps.forEach(item => lines.push(`- ${item}`));
-  lines.push("");
-  lines.push("Weakest slots:");
-  weak.forEach(item => lines.push(`- ${item}`));
-  lines.push("");
-  if (buildEnablingNotes.length) {
-    lines.push("Build-enabling gear (mechanic, not just stats — don't judge by raw score):");
-    buildEnablingNotes.forEach(item => lines.push(`- ${item}`));
-    lines.push("");
-  }
-  lines.push("Warnings:");
-  [...pobbWarnings, ...levelProblems, ...attributeProblems, ...missing].forEach(item => lines.push(`- ${item}`));
-  if (![...pobbWarnings, ...levelProblems, ...attributeProblems, ...missing].length) lines.push("- None");
-  lines.push("");
-  lines.push("Slot summary:");
-  rows.forEach(row => {
-    lines.push(`- ${row.displaySlot || label(row.slot)}: ${row.entry?.scored.item.name || "missing"}; score ${row.score === null ? "—" : formatScore(row.score)}; requires ${summarizeRequirements(row.entry?.scored.item)}; guide target ${row.guideTarget?.name || "—"}`);
-  });
-  lines.push("");
-  lines.push("Shopping list:");
-  shoppingList.forEach(group => lines.push(`- ${label(group.slot)}: ${group.items.join("; ")}`));
+  section("Requirements and empty slots", [...levelProblems, ...attributeProblems, ...missing]);
+  if (guideProgress) section(`Differences from the guide (${guideProgress.stageLabel})`, guideProgress.steps);
+  section("Gear totals", [
+    `Attributes: +${gearTotals.str} Str / +${gearTotals.dex} Dex / +${gearTotals.int} Int`,
+    `Life: +${gearTotals.life}`,
+    `Resistances: Fire ${gearTotals.fireRes + gearTotals.allRes}% / Cold ${gearTotals.coldRes + gearTotals.allRes}% / Lightning ${gearTotals.lightningRes + gearTotals.allRes}% / Chaos ${gearTotals.chaosRes}%`,
+  ]);
+  section("Slots", rows.map(row => `${row.displaySlot}: ${row.entry?.item.name || "missing"}; requires ${summarizeRequirements(row.entry?.item)}; guide target ${row.guideTarget?.name || "—"}`));
   return lines.join("\n");
 }
 
@@ -2871,16 +1937,6 @@ function getCleanFullGearTextForSession() {
 function buildSessionData() {
   const profile = getProfile();
   const userPreferences = String(userPreferencesInput?.value || "").split(/\r?\n/).map(line => line.trim()).filter(Boolean);
-  const buildKnowledge = window.BuildKnowledge?.create({
-    profile,
-    pobBuild: window.currentPobbBuild || null,
-    stageKey: stageSelect.value,
-    playerLevel: playerLevelInput.value,
-    playerStr: playerStrInput.value,
-    playerDex: playerDexInput.value,
-    playerInt: playerIntInput.value,
-    userPreferences,
-  }) || null;
   return {
     version: 32,
     buildKey: buildSelect.value,
@@ -2901,21 +1957,13 @@ function buildSessionData() {
     mobalyticsGuideText: mobalyticsGuideText.value,
     pobbInput: pobbInput?.value || "",
     pobbBuild: window.currentPobbBuild || null,
-    buildKnowledge,
     importedProfile: profile ? serializeProfileForSession(profile) : null,
   };
 }
 
 function serializeProfileForSession(profile) {
   try {
-    const clone = JSON.parse(JSON.stringify(profile, (_key, value) => {
-      if (value instanceof RegExp) return value.toString();
-      return value;
-    }));
-    if (Array.isArray(profile.statRules)) {
-      clone.statRules = profile.statRules.map(rule => ({ ...rule, match: rule.match instanceof RegExp ? rule.match.toString() : String(rule.match || "") }));
-    }
-    return clone;
+    return JSON.parse(JSON.stringify(profile));
   } catch (_err) {
     return null;
   }
@@ -2939,21 +1987,15 @@ function deserializeProfile(raw) {
       if (item.raw) item.slot = mapInventoryIdToSlot(item.id, item.text, item.name);
     }
     if (p.imported && !p.source && p.importedStages?.length) {
-      // Re-derive focus and scoring from the stored guide so detection fixes
+      // Re-derive the focus from the stored guide so detection fixes
       // apply to saved builds without a re-import.
       const fresh = createImportedProfile(p.importedStages);
       p.focus = fresh.focus;
-      p.statRules = fresh.statRules;
-      p.slotRules = fresh.slotRules;
     }
-    if (Array.isArray(p.statRules)) {
-      p.statRules = p.statRules.map(r => ({
-        ...r,
-        match: typeof r.match === "string"
-          ? new RegExp(r.match.replace(/^\/|\/[gimsuy]*$/g,""), r.match.replace(/.*\/([gimsuy]*)$/,"$1")||"i")
-          : r.match,
-      }));
-    }
+    // Left over from versions that scored items with fixed rules.
+    delete p.statRules;
+    delete p.slotRules;
+    delete p.baseWeights;
     return p;
   } catch { return null; }
 }
@@ -3117,7 +2159,7 @@ function getEquipmentEntriesForHealthReport() {
         const item = parseItem(entry.text);
         const detectedSlot = inferSlotFromItem(item);
         const slot = detectedSlot === "unknown" ? entry.slotHint : detectedSlot;
-        return { slot, scored: scoreItem(item, getProfile(), slot, stageSelect.value) };
+        return { slot, item };
       });
   }
 
@@ -3126,7 +2168,7 @@ function getEquipmentEntriesForHealthReport() {
   return splitMultipleItems(text).filter(isRealItemChunk).map(parseItem).map(item => {
     const detectedSlot = inferSlotFromItem(item);
     const slot = detectedSlot === "unknown" ? "other" : detectedSlot;
-    return { slot, scored: scoreItem(item, getProfile(), slot, stageSelect.value) };
+    return { slot, item };
   });
 }
 
@@ -3205,497 +2247,46 @@ function analyzeBuildHealth() {
     if (!entriesBySlot.has(entry.slot)) entriesBySlot.set(entry.slot, []);
     entriesBySlot.get(entry.slot).push(entry);
   }
-  for (const list of entriesBySlot.values()) {
-    list.sort((a, b) => (b.scored?.total || 0) - (a.scored?.total || 0));
-  }
 
-  const targetSlots = Array.from(new Set([...(profile.slots || []), ...(stage?.data?.inventory || []).map(i => i.slot)])).filter(slot => !["other", "flask", "charm"].includes(slot));
-  const rows = targetSlots.map(slot => {
-    const entry = (entriesBySlot.get(slot) || [])[0];
-    const guideTarget = findTargetItem(stage?.data, slot);
-    const score = entry?.scored.total ?? null;
-    const levelProblem = entry?.scored.item.requiredLevel && entry.scored.item.requiredLevel > playerLevel;
-    const attrProblem = entry?.scored.attributeProblem || null;
-    return { slot, displaySlot: label(slot), entry, score, guideTarget, levelProblem, attrProblem, reqProblem: levelProblem || attrProblem };
-  });
-
-  // Preserve duplicate gear slots like Ring 1 / Ring 2 instead of hiding the second item.
-  for (const [slot, list] of entriesBySlot.entries()) {
-    if (["other", "flask", "charm"].includes(slot)) continue;
-    if (list.length <= 1) continue;
-    for (let i = 1; i < list.length; i++) {
-      const entry = list[i];
-      const score = entry?.scored.total ?? null;
-      const levelProblem = entry?.scored.item.requiredLevel && entry.scored.item.requiredLevel > playerLevel;
-      const attrProblem = entry?.scored.attributeProblem || null;
-      rows.push({ slot, displaySlot: `${label(slot)} ${i + 1}`, entry, score, guideTarget: findTargetItem(stage?.data, slot, i), levelProblem, attrProblem, reqProblem: levelProblem || attrProblem });
-    }
-  }
+  const targetSlots = Array.from(new Set([...(profile.slots || []), ...(stage?.data?.inventory || []).map(i => i.slot), ...entriesBySlot.keys()]))
+    .filter(slot => !["other", "flask", "charm"].includes(slot));
+  const makeRow = (slot, entry, index) => {
+    const levelProblem = Boolean(entry && entry.item.requiredLevel > playerLevel);
+    const attrProblem = entry ? getAttributeRequirementProblem(entry.item, playerAttrs) : null;
+    return {
+      slot, entry, levelProblem, attrProblem,
+      displaySlot: index ? `${label(slot)} ${index + 1}` : label(slot),
+      guideTarget: findTargetItem(stage?.data, slot, index),
+      reqProblem: levelProblem || attrProblem,
+    };
+  };
+  const rows = targetSlots.flatMap(slot => (entriesBySlot.get(slot) || [undefined]).map((entry, index) => makeRow(slot, entry, index)));
 
   const missing = rows.filter(row => !row.entry && row.guideTarget).map(row => `${label(row.slot)}: no pasted item detected; guide target is ${row.guideTarget.name}.`);
   const levelProblems = rows
     .filter(row => row.levelProblem)
-    .map(row => `${label(row.slot)}: ${row.entry.scored.item.name} requires level ${row.entry.scored.item.requiredLevel}, but player level is ${playerLevel}.`);
+    .map(row => `${label(row.slot)}: ${row.entry.item.name} requires level ${row.entry.item.requiredLevel}, but player level is ${playerLevel}.`);
   const attributeProblems = rows
     .filter(row => row.attrProblem)
-    .map(row => `${label(row.slot)}: ${row.entry.scored.item.name} — ${formatAttributeRequirementProblem(row.attrProblem)}`);
-  const requirementProblems = [...levelProblems, ...attributeProblems];
+    .map(row => `${label(row.slot)}: ${row.entry.item.name} — ${formatAttributeRequirementProblem(row.attrProblem)}`);
   const equippedRows = rows.filter(row => row.entry && !row.reqProblem);
   const futureRows = rows.filter(row => row.entry && row.reqProblem);
-  // Items with a detected build-enabling mechanic (granted skill, reservation waiver,
-  // status immunity, etc.) are excluded here — a low raw score on these is expected
-  // and calling them "weak" would be actively wrong advice. They get their own
-  // section below instead, with the mechanic explained rather than a bare number.
-  const weak = equippedRows
-    .filter(row => row.score !== null && !row.entry.scored.buildEnabling?.length)
-    .sort((a, b) => (a.score / slotScoreCeiling(profile, a.slot, stageKey)) - (b.score / slotScoreCeiling(profile, b.slot, stageKey)))
-    .slice(0, 4)
-    .map(row => `${label(row.slot)}: ${row.entry.scored.item.name} scored ${row.score}. ${healthAdviceForSlot(row.slot, row.entry.scored, profile, stageKey)}`);
-  if (!weak.length && futureRows.length) weak.push("No currently equippable pasted gear detected. Update player level/attributes or paste your actually equipped low-level items.");
-  const buildEnablingNotes = equippedRows
-    .filter(row => row.entry.scored.buildEnabling?.length)
-    .map(row => {
-      const stars = buildUtilityStars(row.entry.scored.buildEnabling);
-      const reasons = row.entry.scored.buildEnabling.map(hit => hit.reason).join(" ");
-      return `${label(row.slot)}: ${row.entry.scored.item.name} — Build utility ${renderUtilityStars(stars)} (raw affix score ${row.score}). ${reasons} Recommended: keep until you have another way to cover what this solves.`;
-    });
   const gearTotals = aggregateGearTotals(equippedRows.map(row => row.entry));
-  const neededStats = buildNeededStats({ rows, equippedRows, futureRows, gearTotals, requirementProblems, profile, stageKey, playerLevel, playerAttrs });
-  const shoppingList = buildShoppingList(profile, stageKey, rows, playerLevel);
-  const resistanceGaps = buildResistanceGapReport(window.currentPobbBuild, playerLevel);
-  const fixSlots = buildFixSlotsReport(window.currentPobbBuild, rows, playerLevel, profile);
-  const pobbWarnings = pobbWarningsForReport(window.currentPobbBuild, playerLevel, profile.focus);
   const guideProgress = typeof GuideProgress !== "undefined" ? GuideProgress.build({
     profile,
     stageKey,
     playerLevel,
-    equipped: rows.filter(row => row.entry).map(row => ({ slot: row.slot, item: row.entry.scored.item })),
+    equipped: rows.filter(row => row.entry).map(row => ({ slot: row.slot, item: row.entry.item })),
     pobBuild: window.currentPobbBuild,
     slotLabel: label,
     focus: profile.focus,
   }) : null;
-  // Where the guide lists stats for a slot, shop only for what is still missing.
-  for (const group of shoppingList) {
-    const targets = (guideProgress?.gear || []).filter(t => t.slot === group.slot && t.status !== "later");
-    if (!targets.length) continue;
-    const items = [...new Set(targets.flatMap(t => (t.unique
-      ? (t.status === "done" ? [] : [t.name])
-      : t.checks.filter(c => c.state !== "met" && !c.hitOnly).map(c => c.text))))];
-    group.items = items.length ? items : ["Has what the guide asks for. Upgrade only for more life or resistances."];
-  }
-  const nextSteps = [...pobbWarnings.slice(0, 2), ...buildNextSteps(rows, equippedRows, futureRows, requirementProblems, missing, profile, stageKey, playerLevel, playerAttrs)].slice(0, 6);
 
-  // Authoritative Recommendation Engine 4-Decisions pipeline & 5-dimension evaluation
-  const recEngine = typeof RecommendationEngine !== "undefined"
-    ? RecommendationEngine
-    : (typeof require === "function" ? require("./recommendation-engine.js") : null);
-
-  const decisions = recEngine?.generateNextDecisions?.({
-    pobBuild: window.currentPobbBuild,
-    profile,
-    activeStage: profile?.stages?.[stageKey]?.data,
-    playerLevel,
-    playerAttrs,
-    equippedRows,
-  }) || null;
-
-  if (recEngine && decisions) {
-    for (const row of rows) {
-      if (row.entry?.scored?.item) {
-        row.dimensions = recEngine.evaluateItemDimensions(row.entry.scored.item, row.slot, decisions.context);
-        const check = guideProgress?.gear.find(t => t.slot === row.slot && t.itemName === row.entry.scored.item.name);
-        if (check) {
-          row.guideTarget = { ...row.guideTarget, name: check.name || row.guideTarget?.name };
-          if (check.status === "open" && row.dimensions.replaceUrgency === "Locked In") row.dimensions.replaceUrgency = "Serviceable";
-        }
-      }
-    }
-  }
-
-  window.lastHealthReport = { guideProgress, profile, stage, playerLevel, playerAttrs, rows, equippedRows, futureRows, missing, levelProblems, attributeProblems, requirementProblems, pobbWarnings, weak, buildEnablingNotes, nextSteps, neededStats, gearTotals, resistanceGaps, fixSlots, shoppingList, decisions, count: items.length, equippedCount: equippedRows.length, futureCount: futureRows.length };
+  window.lastHealthReport = { guideProgress, profile, stage, playerLevel, playerAttrs, rows, missing, levelProblems, attributeProblems, gearTotals, count: items.length, equippedCount: equippedRows.length, futureCount: futureRows.length };
+  if (window.lastPlan) document.querySelector("#planStale")?.classList.remove("hidden");
 
   healthResults.classList.remove("hidden");
   healthResults.innerHTML = renderHealthReport(window.lastHealthReport);
-}
-
-function healthAdviceForSlot(slot, scored, profile = null) {
-  const defScore = scored.scores.defense || 0;
-  const resScore = scored.scores.resistance || 0;
-  const dmgScore = (scored.scores.damage || 0) + (scored.scores.synergy || 0);
-  const mobScore = scored.scores.mobility || 0;
-  const totalScore = scored.total ?? scored.totalScore ?? 0;
-  const focus = profile?.focus || inferBuildFocus(profile?.name || "");
-
-  // Zero-score slot handling
-  if (totalScore <= 0) {
-    if (slot === "amulet") return "Zero score amulet — this is an empty/dead slot opportunity! Equip even a basic magic or rare amulet to gain +Life, needed attributes (Dex/Str/Int), or a resistance.";
-    if (slot === "belt") return "Zero score belt — an easy defensive upgrade! Equip any basic belt with +Life, Strength, and resistances to immediately pad your survivability.";
-    if (slot === "ring") return "Zero score ring — equip a rare or magic ring with flat attack damage, life, or resistances to fix stat gaps.";
-    return `Zero-score ${label(slot)} — equip any basic magic or rare item with life, attributes, or resistances to instantly upgrade this slot.`;
-  }
-
-  if (slot === "ring") return "Rings can carry 2 resistance mods + flat damage + attributes — the best slot for fixing multiple gaps at once.";
-  if (slot === "belt") return "Belts carry life + resistance + strength simultaneously. A strong belt addresses 3 stat gaps in one upgrade.";
-  if (slot === "boots") {
-    if (mobScore <= 0) return "No movement speed detected — this is a top priority. Boots can hold movement speed + life + resistance all at once.";
-    const itemRaw = scored?.item?.raw || scored?.item?.text || scored?.raw || "";
-    const msMatch = String(itemRaw).match(/(\d+)%\s+increased\s+Movement\s+Speed/i);
-    const ms = msMatch ? parseInt(msMatch[1], 10) : 0;
-    if (ms > 0 && ms < 15) return `${ms}% movement speed is better than none, but 15–20%+ will make campaign navigation much faster. Look for boots with higher speed, life, and resists.`;
-    if (resScore <= 0) return `Movement speed is covered (${ms}%). Next, look for resistance on boots — keep at least ${ms}% speed when you replace them.`;
-    return `Movement speed is covered (${ms}%). Replace these only for more life or resistances, keeping at least ${ms}% speed.`;
-  }
-  if (slot === "amulet") return resScore <= 0 ? "Amulets can fix attributes and add resistance — look for attributes + 1–2 resists." : "Good amulet. Upgrade path: higher attributes or capped resistance.";
-  if (slot === "body" && defScore <= 0 && resScore <= 0) return "Body armour is a primary defensive slot — should carry life + 2 elemental resistances.";
-  if (slot === "helmet" && defScore <= 0 && resScore <= 0) return "Helmet should provide life + at least one resistance. It is also a good attribute-fix slot.";
-  if (slot === "weapon") {
-    if (focus.quarterstaff && totalScore < 50) {
-      return `Quarterstaff score is only +${totalScore} — the weapon is one of the weaker functional parts of your setup. If a better staff drops with meaningful flat physical/elemental damage and attack speed, that could be a huge upgrade.`;
-    }
-    if (dmgScore < 15) {
-      return focus.bow
-        ? `Upgrade weapon for ${flatDamageTerm(focus).toLowerCase()}, attack speed, or bow scaling.`
-        : "Upgrade weapon for flat damage, attack speed, or melee scaling.";
-    }
-  }
-  if (slot === "quiver" && dmgScore < 15) return `Upgrade quiver for ${flatDamageTerm(focus).toLowerCase()}, attack speed, or projectile scaling. Quiver sets your damage ceiling alongside your bow.`;
-  if (slot === "gloves" && dmgScore < 15) return "Gloves can carry flat attack damage + attack speed — offense and resistance fixes in one slot.";
-
-  const issues = [];
-  if (defScore <= 0 && ["helmet", "body", "gloves", "boots", "belt"].includes(slot)) issues.push("look for life/defense");
-  if (resScore <= 0 && !["weapon", "quiver"].includes(slot)) {
-    const freeTarget = focus.quarterstaff ? "quarterstaff" : focus.bow ? "weapon and quiver" : "weapon";
-    issues.push(`add resistance to free ${freeTarget} for pure damage`);
-  }
-  return issues.length ? `Improve: ${issues.join("; ")}.` : "Looks usable for now — replace only when a clear upgrade appears.";
-}
-
-function buildNextSteps(rows, equippedRows = [], futureRows = [], requirementProblems, missing, profile, stageKey, playerLevel = 1, playerAttrs = { str: 0, dex: 0, int: 0 }) {
-  const steps = [];
-  const stageData = profile.stages?.[stageKey]?.data;
-  const prioritySlots = stageData?.prioritySlots || {};
-  const effectiveAct = getEffectiveActContext(playerLevel);
-  const isEndgame = effectiveAct === "maps" || playerLevel >= 65;
-  const isActEarly = effectiveAct === "act1" || effectiveAct === "act2" || playerLevel <= 25;
-  const focus = profile?.focus || inferBuildFocus(profile?.name || "");
-
-  const hitChance = Number(window.currentPobbBuild?.stats?.hitChance);
-  if (Number.isFinite(hitChance) && hitChance > 0 && hitChance <= 75) {
-    steps.push(`Hit chance at ${hitChance}% is a serious problem (over ${100 - hitChance}% of your attacks miss!). Prioritize Accuracy Rating on gloves, rings, helmet, or passive tree—this hurts your damage more than raw weapon stats.`);
-  }
-
-  if (futureRows.length && equippedRows.length === 0 && playerLevel <= 1 && playerAttrs.str === 0 && playerAttrs.dex === 0 && playerAttrs.int === 0) {
-    steps.push("Enter your real player level and Str/Dex/Int, then refresh. The current report is treating every pasted item as future gear.");
-  }
-  if (requirementProblems.length) {
-    const hasNearReq = rows.some(r => r.reqProblem && Number(r.entry?.scored.item.requiredLevel || 0) <= playerLevel + 5);
-    if (hasNearReq) {
-      steps.push("Fix level or attribute requirements on current/near-level items before treating them as usable upgrades.");
-    }
-  }
-
-  // Monk Level 22 milestone check
-  if (playerLevel >= 18 && playerLevel <= 21 && (focus.quarterstaff || /monk/i.test(profile.name))) {
-    steps.push(`Level 22 Transition ahead: You are only ${22 - playerLevel} level(s) away from unlocking Storm Wave and Siphoning Strike. Keep current gear stable and avoid major respecs until that milestone.`);
-  }
-
-  if (isEndgame) {
-    steps.push("Maps / Endgame: Elemental resistance caps (75%) are the top survival priority. Cap resists on rings, belt, and armor before chasing marginal damage.");
-  } else if (isActEarly) {
-    const weaponName = focus.quarterstaff ? "quarterstaff flat damage" : focus.unarmed ? "unarmed flat damage" : "weapon flat damage";
-    steps.push(`Act ${playerLevel <= 15 ? "1" : "2"} leveling: prioritize ${weaponName}, attack/cast speed, movement speed boots, and life. Resistances only need to be modestly positive (~20–25%).`);
-  } else {
-    steps.push(`Campaign progress (Level ${playerLevel}): begin building elemental resistances towards ~45–60% on jewelry/armor while keeping weapon damage scaling.`);
-  }
-
-  const activeRows = equippedRows.length ? equippedRows : rows.filter(row => row.entry && !row.reqProblem);
-
-  // Check for zero-score slots
-  const zeroScoreRows = activeRows.filter(row => row.entry && row.score !== null && row.score <= 0);
-  if (zeroScoreRows.length) {
-    const zeroSlots = zeroScoreRows.map(r => label(r.slot)).join(", ");
-    steps.push(`Equip basic upgrades in zero-score slot(s) (${zeroSlots}). Even basic magic/rare items with Life, attributes, or a resist will immediately boost survivability.`);
-  }
-
-  // Quarterstaff bottleneck check
-  if (focus.quarterstaff) {
-    const weaponRow = activeRows.find(r => r.slot === "weapon" && r.entry);
-    if (weaponRow && weaponRow.score !== null && weaponRow.score < 50) {
-      steps.push(`Your quarterstaff score is only +${weaponRow.score}—it is one of the weaker functional parts of your setup. If a better staff drops with meaningful flat damage / attack speed, that could be a huge upgrade.`);
-    }
-  }
-
-  const boot = activeRows.find(row => row.slot === "boots" && row.entry && (row.entry.scored.scores.mobility || 0) <= 0);
-  if (boot) steps.push(prioritySlots.boots?.[0] || "Find boots with movement speed first; it is one of the biggest leveling quality-of-life upgrades.");
-  const hasAttributeRequirementProblem = (requirementProblems || []).some(text => /Strength|Dexterity|Intelligence/i.test(text));
-  const attrsLookUnset = playerAttrs.str === 0 && playerAttrs.dex === 0 && playerAttrs.int === 0;
-  const attrWeak = activeRows.find(row => row.entry && (row.entry.scored.scores.attributes || 0) <= 0 && ["ring", "amulet", "helmet"].includes(row.slot));
-  if (attrWeak && (hasAttributeRequirementProblem || attrsLookUnset)) steps.push("Use jewelry or helmet slots to fix Str/Dex/Int problems before replacing good damage gear.");
-  const resistWeak = activeRows.find(row => row.entry && (row.entry.scored.scores.resistance || 0) <= 0 && !["weapon", "quiver"].includes(row.slot));
-  if (resistWeak && !isActEarly) {
-    const weaponLabel = focus.quarterstaff ? "quarterstaff" : focus.bow ? "weapon and quiver" : "weapon";
-    steps.push(`Add resistances on armor/jewelry slots so ${weaponLabel} can stay focused on damage.`);
-  }
-  const damageWeak = activeRows.find(row => row.entry && ["weapon", "quiver", "gloves"].includes(row.slot) && (row.entry.scored.scores.damage + row.entry.scored.scores.synergy) < 18);
-  if (damageWeak && (!focus.quarterstaff || damageWeak.slot !== "weapon")) {
-    const guideNote = prioritySlots[damageWeak.slot]?.[0];
-    const isBowBuild2 = focus.bow || /frost|bow|ice shot|crossbow|projectile/i.test(profile.name);
-    const nonCrit = isNonCritStageContext(profile, stageKey);
-    const damageUpgradeHint = isBowBuild2
-      ? (nonCrit
-        ? `Upgrade ${label(damageWeak.slot)} for ${flatDamageTerm(focus).toLowerCase()} to attacks, attack speed, or +Level to Projectile Skills.`
-        : `Upgrade ${label(damageWeak.slot)} for +Level to Projectile Skills, ${focus.poison ? "poison chance or magnitude" : focus.cold ? "cold damage to attacks" : "flat damage to attacks"}, or critical stats.`)
-      : `Upgrade ${label(damageWeak.slot)} for better flat damage, attack speed, or damage scaling.`;
-    steps.push(guideNote ? `${label(damageWeak.slot)}: ${guideNote}` : damageUpgradeHint);
-  }
-  const guidePriority = Object.entries(prioritySlots).find(([slot, notes]) => notes.length && activeRows.some(row => row.slot === slot && row.entry && row.score !== null && row.score < 18));
-  if (guidePriority) steps.push(`${label(guidePriority[0])}: ${guidePriority[1][0]}`);
-  if (missing.length) steps.push("Paste the missing slots so the weakest-slot ranking is more accurate.");
-  return [...new Set(steps)].slice(0, 6);
-}
-
-
-function buildResistanceGapReport(build, playerLevel = 1) {
-  const stats = build?.stats || {};
-  const res = stats.resistances || {};
-  const targetInfo = getLevelResistTarget(playerLevel);
-  const names = [
-    ["Fire", res.fire],
-    ["Cold", res.cold],
-    ["Lightning", res.lightning],
-    ["Chaos", res.chaos],
-  ];
-  const rows = [];
-  for (const [name, value] of names) {
-    const n = Number(value);
-    if (!Number.isFinite(n)) continue;
-    const isChaos = name === "Chaos";
-    const toZero = Math.max(0, 0 - n);
-    const toFifty = Math.max(0, 50 - n);
-    const toCap = Math.max(0, 75 - n);
-    const toTarget = Math.max(0, targetInfo.target - n);
-    let priority = "OK";
-    let cls = "";
-
-    if (isChaos) {
-      if (targetInfo.isEndgame) {
-        if (n < -20) { priority = "Low (Endgame)"; cls = "warn"; }
-        else if (n < 0) { priority = "Improve later"; cls = ""; }
-        else if (n >= 75) { priority = "Capped ✓"; cls = "capped"; }
-        else { priority = "Good ✓"; cls = "capped"; }
-      } else {
-        if (n >= targetInfo.target) { priority = "Great bonus ✓"; cls = "capped"; }
-        else if (n >= 0) { priority = "Bonus ✓"; cls = "capped"; }
-        else { priority = "Normal for campaign"; cls = ""; }
-      }
-    } else {
-      if (targetInfo.isEndgame) {
-        if (n < 0) { priority = "Critical"; cls = "urgent"; }
-        else if (n < targetInfo.minAcceptable) { priority = "Urgent"; cls = "urgent"; }
-        else if (n < 75) { priority = "Needs cap"; cls = "warn"; }
-        else { priority = "Capped ✓"; cls = "capped"; }
-      } else {
-        if (n < targetInfo.criticalThreshold) {
-          priority = "Very Low";
-          cls = "urgent";
-        } else if (n < targetInfo.minAcceptable) {
-          priority = "Low";
-          cls = "warn";
-        } else if (n < targetInfo.target) {
-          priority = `OK for ${targetInfo.stageName}`;
-          cls = "";
-        } else if (n >= 75) {
-          priority = "Capped ✓";
-          cls = "capped";
-        } else {
-          priority = `Good for ${targetInfo.stageName} ✓`;
-          cls = "capped";
-        }
-      }
-    }
-
-    rows.push({
-      name,
-      value: n,
-      target: isChaos && !targetInfo.isEndgame ? null : targetInfo.target,
-      toZero,
-      toFifty,
-      toTarget: isChaos && !targetInfo.isEndgame ? 0 : toTarget,
-      toCap,
-      priority,
-      cls,
-      isChaos,
-    });
-  }
-  return rows.sort((a, b) => a.value - b.value);
-}
-
-function renderResistanceGaps(gaps, playerLevel = 1) {
-  if (!gaps || !gaps.length) return `<p class="subtitle small">No final resistance data imported yet. Import a pobb.in build to see resistance gaps.</p>`;
-  const targetInfo = getLevelResistTarget(playerLevel);
-  const rows = gaps.map(gap => {
-    const cls = gap.cls || (gap.value < 0 ? "urgent" : gap.value < 25 ? "warn" : gap.value >= 75 ? "capped" : "");
-    const badge = gap.priority;
-    const targetCell = gap.isChaos && !targetInfo.isEndgame
-      ? `<span class="res-muted">—</span>`
-      : (gap.toTarget > 0 ? `+${gap.toTarget}%` : '<span class="res-capped">✓</span>');
-    const capCell = gap.toCap > 0 ? `+${gap.toCap}%` : '<span class="res-capped">✓</span>';
-    const stageTargetDisplay = gap.isChaos && !targetInfo.isEndgame ? "—" : `${gap.target}%`;
-    return `<tr class="res-row-${cls}">
-      <td class="res-name">${escapeHtml(gap.name)}</td>
-      <td class="res-val ${cls}">${gap.value}%</td>
-      <td>${stageTargetDisplay}</td>
-      <td>${targetCell}</td>
-      <td>${capCell}</td>
-      <td><span class="res-priority ${cls}">${escapeHtml(badge)}</span></td>
-    </tr>`;
-  }).join("");
-  return `
-    <p class="mini-note" style="margin-bottom: 8px;">
-      Level ${playerLevel} (${targetInfo.stageName}) elemental resist target: <strong>${targetInfo.target}%</strong>.
-      ${targetInfo.isEndgame ? "In endgame maps, 75% cap is critical for survival." : "75% cap is only required in endgame maps (lvl 65+); during the campaign, meeting the stage target is sufficient."}
-    </p>
-    <table class="resist-table">
-      <thead><tr><th>Resistance</th><th>Current</th><th>Stage Target</th><th>To Target</th><th>To 75% Cap</th><th>Status</th></tr></thead>
-      <tbody>${rows}</tbody>
-    </table>`;
-}
-
-function buildFixSlotsReport(build, rows, playerLevel = 1, profile = null) {
-  const targetInfo = getLevelResistTarget(playerLevel);
-  const gaps = buildResistanceGapReport(build, playerLevel).filter(gap => !gap.isChaos && gap.value < (targetInfo.isEndgame ? 75 : targetInfo.target));
-  const hasRingRows = rows.filter(row => row.slot === "ring" && row.entry).length;
-  const isEarly = playerLevel <= 25;
-  const focus = profile?.focus || inferBuildFocus(profile?.name || "");
-  const weaponLabel = focus.quarterstaff ? "Quarterstaff" : focus.unarmed ? "Gloves & Jewelry" : focus.bow ? "Weapon & Quiver" : "Weapon";
-  const weaponTarget = focus.quarterstaff ? "quarterstaff" : focus.unarmed ? "unarmed scaling" : focus.bow ? "weapon and quiver" : "weapon";
-
-  if (!gaps.length) {
-    if (isEarly) {
-      return [
-        `Elemental resistances comfortably meet or exceed the ${targetInfo.stageName} target (${targetInfo.target}%).`,
-        `${weaponLabel}: keep focus on flat added damage and attack speed.`,
-        "Boots: prioritize movement speed (10–20%+) to move through zones much faster.",
-        "Armor / Helm / Belt / Gloves: look for maximum life and attributes to equip better gems.",
-      ];
-    }
-    return [
-      `Elemental resistances meet your ${targetInfo.stageName} target (${targetInfo.target}%).`,
-      "Work on chaos resistance and maximum life on jewelry and armor.",
-      `Keep ${weaponTarget} focused on pure damage scaling.`,
-    ];
-  }
-
-  const urgentGaps = gaps.filter(gap => gap.value < targetInfo.criticalThreshold);
-  const lowGaps = gaps.filter(gap => gap.value < targetInfo.minAcceptable);
-  const uncapped = gaps.filter(gap => gap.value >= targetInfo.minAcceptable);
-  const main = (urgentGaps.length ? urgentGaps : lowGaps.length ? lowGaps : uncapped).slice(0, 3).map(gap => gap.name);
-  const secondary = gaps.filter(gap => !main.includes(gap.name)).map(gap => gap.name);
-  const resText = main.join(main.length > 1 ? " and " : "");
-  const ringResText = gaps.map(gap => gap.name).join("/");
-
-  const suggestions = [];
-  if (targetInfo.isEndgame) {
-    suggestions.push(
-      urgentGaps.length || lowGaps.length
-        ? `${resText} resistance ${main.length > 1 ? "are" : "is"} the main survival gap in maps. Fix ${main.length > 1 ? "them" : "it"} before chasing small damage upgrades.`
-        : `${resText} resistance ${main.length > 1 ? "are" : "is"} close to cap (${targetInfo.target}%). Add benchcrafts or small upgrades when convenient.`
-    );
-  } else if (urgentGaps.length) {
-    suggestions.push(
-      `${resText} resistance is critically low (${urgentGaps.map(g => `${g.name} ${g.value}%`).join(", ")}). Pick up a resistance ring or craft small resist so bosses don't one-shot you.`
-    );
-  } else {
-    suggestions.push(
-      `${resText} resistance is slightly below your ${targetInfo.stageName} target (${targetInfo.target}%). Keep an eye out for a ring or craft when convenient, but do not sacrifice ${weaponTarget} damage.`
-    );
-  }
-
-  if (secondary.length) {
-    suggestions.push(`${secondary.join("/")} resistance also needs improvement eventually, but is less urgent than ${resText}.`);
-  }
-
-  suggestions.push(`${hasRingRows > 1 ? "Ring 1 / Ring 2" : "Rings"}: best slot to pick up ${ringResText} resistance without touching ${weaponTarget} damage.`);
-  if (isEarly) {
-    suggestions.push("Boots: top priority is movement speed (10–20%+), with life or resists as a secondary bonus.");
-    suggestions.push("Belt: look for life and Strength/attributes.");
-    suggestions.push(`${weaponLabel}: keep 100% focused on flat damage and attack speed.`);
-  } else {
-    suggestions.push(`Belt: look for life plus ${main.join(" or ")} resistance.`);
-    suggestions.push("Body Armor / Helmet / Gloves: good defensive slots for life and resistances.");
-    suggestions.push(`Keep ${weaponTarget} mostly damage-focused unless a replacement also fixes resists without losing much damage.`);
-  }
-
-  return suggestions;
-}
-
-function splitUpgradesToBuckets(steps) {
-  const survivalPattern = /resist|life|eHP|defense|armor|cap|shield|attribute|str|dex|int|movement speed|boot|fix|require|problem/i;
-  const damagePattern = /damage|attack speed|cold|physical|projectile|bow|synergy|dps|crit|weapon|quiver|flat/i;
-  const survival = [];
-  const damage = [];
-  for (const step of steps) {
-    const s = survivalPattern.test(step);
-    const d = damagePattern.test(step);
-    if (s && !d) survival.push(step);
-    else if (d && !s) damage.push(step);
-    else survival.push(step); // default to survival when ambiguous
-  }
-  return { survival, damage };
-}
-
-function renderFourDecisionsCard(decisions) {
-  if (!decisions) return "";
-  const q1 = decisions.q1_currentBuildAndStage;
-  const q2 = decisions.q2_topProblems || [];
-  const q3 = decisions.q3_slotFixes || [];
-  const q4 = decisions.q4_ignoreRightNow || [];
-
-  const q2Html = q2.length
-    ? q2.map(p => {
-        const badgeCls = p.urgency === "critical" ? "urgent" : p.urgency === "high" ? "warn" : "capped";
-        return `<li style="margin-bottom: 6px;">
-          <span class="res-priority ${badgeCls}" style="margin-right: 6px; font-size: 10px; padding: 2px 6px;">${escapeHtml(p.urgency.toUpperCase())}</span>
-          <strong>${escapeHtml(p.title)}:</strong> ${escapeHtml(p.detail)}
-        </li>`;
-      }).join("")
-    : "<li>No urgent problems detected for your current stage.</li>";
-
-  const q3Html = q3.length
-    ? q3.map(s => {
-        return `<li style="margin-bottom: 6px;">
-          <strong>${escapeHtml(s.displayName)}:</strong> ${escapeHtml(s.recommendation)}
-        </li>`;
-      }).join("")
-    : "<li>No specific slot replacement needed right now.</li>";
-
-  const q4Html = q4.length
-    ? q4.map(item => `<li style="margin-bottom: 6px; color: #a0a0a0;">${escapeHtml(item)}</li>`).join("")
-    : "<li>No special ignores for this stage.</li>";
-
-  return `
-    <article class="panel health-card four-decisions-card" style="margin-top: 16px; border: 1px solid var(--accent, #78a6ff); background: rgba(120, 166, 255, 0.05); padding: 14px 16px;">
-      <h3 style="color: var(--accent, #78a6ff); margin-bottom: 12px; font-size: 15px;">🧭 Coach's 4 Next Decisions</h3>
-      <div style="display: flex; flex-direction: column; gap: 14px;">
-        <div class="decision-block">
-          <div style="font-weight: 700; color: var(--poe-gold, #af8c54); margin-bottom: 4px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em;">1. What build & stage am I actually on?</div>
-          <div style="font-size: 13px; line-height: 1.45;">${escapeHtml(q1.summary)} <span class="tag" style="background: rgba(200,162,97,0.15); border: 1px solid var(--poe-border);">${escapeHtml(q1.weapon)}</span> <span class="tag" style="background: rgba(120,166,255,0.15); border: 1px solid rgba(120,166,255,0.4);">${escapeHtml(q1.stage)}</span></div>
-        </div>
-        <div class="decision-block">
-          <div style="font-weight: 700; color: var(--bad, #ff8b8b); margin-bottom: 4px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em;">2. What are my 2–3 biggest current problems?</div>
-          <ul style="margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.45;">${q2Html}</ul>
-        </div>
-        <div class="decision-block">
-          <div style="font-weight: 700; color: var(--good, #78d49a); margin-bottom: 4px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em;">3. Which equipped slots can realistically fix those problems?</div>
-          <ul style="margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.45;">${q3Html}</ul>
-        </div>
-        <div class="decision-block">
-          <div style="font-weight: 700; color: #a0a0a0; margin-bottom: 4px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em;">4. What should I ignore right now?</div>
-          <ul style="margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.45;">${q4Html}</ul>
-        </div>
-      </div>
-    </article>
-  `;
 }
 
 function renderGuideProgress(guide) {
@@ -3722,7 +2313,7 @@ function renderGuideProgress(guide) {
   return `<article class="panel health-card" style="margin-top: 16px;">
     <h3>Guide checklist: ${escapeHtml(guide.stageLabel)}</h3>
     <p class="mini-note">Your character compared with what the guide lists for this stage. Any elemental resistance or attribute counts, and so does any added damage type outside the weapon slot.</p>
-    <h4>Do next</h4>
+    <h4>Differences</h4>
     ${renderList(guide.steps.slice(0, 6), "warn", "You match everything the guide lists for this stage.")}
     ${gearRows ? `<h4>Gear</h4><table class="slot-table"><thead><tr><th>Slot</th><th>Yours</th><th>Guide item</th><th>Guide stats</th><th>Status</th></tr></thead><tbody>${gearRows}</tbody></table>` : ""}
     ${skillRows ? `<h4>Skills</h4><table class="slot-table"><thead><tr><th>Skill</th><th>Guide supports</th><th>Your other supports</th><th>Status</th></tr></thead><tbody>${skillRows}</tbody></table>
@@ -3736,83 +2327,76 @@ function renderGuideProgress(guide) {
   </article>`;
 }
 
-function renderHealthReport({ guideProgress = null, profile, stage, playerLevel, playerAttrs, rows, missing, levelProblems, attributeProblems, requirementProblems, pobbWarnings = [], weak, buildEnablingNotes = [], nextSteps, neededStats = [], gearTotals = {}, resistanceGaps = [], fixSlots = [], shoppingList = [], decisions = null, count, equippedCount = 0, futureCount = 0 }) {
+function renderHealthReport({ guideProgress = null, profile, stage, playerLevel, playerAttrs, rows, missing, levelProblems, attributeProblems, gearTotals = {}, count, equippedCount = 0, futureCount = 0 }) {
   const stageLabel = stage?.label || stageSelect.value;
-  const rowHtml = rows.map(row => {
-    const name = row.entry?.scored.item.name || "—";
-    const score = row.score === null ? "—" : formatScore(row.score);
-    const req = summarizeRequirements(row.entry?.scored.item);
-    const guide = row.guideTarget?.name || "—";
-    const rowClass = row.reqProblem ? " class=\"requirement-warning\"" : "";
-    const dim = row.dimensions;
-    const urgencyBadge = dim ? `<span class="tag ${dim.replaceUrgency === 'Immediate Fix' ? 'urgent' : dim.replaceUrgency === 'Upgrade Priority' ? 'warn' : 'capped'}" style="margin-left:4px; font-size:10px;">${escapeHtml(dim.replaceUrgency)}</span>` : "";
-    const fitBadge = dim && dim.stageFit !== "Acceptable" ? `<span class="tag" style="margin-left:4px; font-size:10px;">${escapeHtml(dim.stageFit)} Fit</span>` : "";
-    return `<tr${rowClass}><td>${escapeHtml(row.displaySlot || label(row.slot))}</td><td>${escapeHtml(name)}</td><td>${escapeHtml(score)}${urgencyBadge}${fitBadge}</td><td>${escapeHtml(req)}</td><td>${escapeHtml(guide)}</td></tr>`;
-  }).join("");
+  const rowHtml = rows.map(row => `<tr${row.reqProblem ? " class=\"requirement-warning\"" : ""}><td>${escapeHtml(row.displaySlot)}</td><td>${escapeHtml(row.entry?.item.name || "—")}</td><td>${escapeHtml(summarizeRequirements(row.entry?.item))}</td><td>${escapeHtml(row.guideTarget?.name || "—")}</td></tr>`).join("");
+  const problems = [...levelProblems, ...attributeProblems, ...missing];
 
-  return `
-    <div class="muted-box"><strong>Build health report</strong><br>${count} item(s) parsed — ${equippedCount} counted as currently equippable, ${futureCount} treated as future/blocked. Build: ${escapeHtml(profile.name)}. Stage: ${escapeHtml(stageLabel)}. Player level: ${playerLevel}. Attributes: ${playerAttrs.str} Str / ${playerAttrs.dex} Dex / ${playerAttrs.int} Int.</div>
+  return `<details id="healthFacts" style="margin-top:16px"${window.lastPlan ? "" : " open"}><summary>The data behind this report</summary>
+    <div class="muted-box"><strong>Your character</strong><br>${count} item(s) parsed: ${equippedCount} can be worn now, ${futureCount} can't yet. Build: ${escapeHtml(profile.name)}. Stage: ${escapeHtml(stageLabel)}. Player level: ${playerLevel}. Attributes: ${playerAttrs.str} Str / ${playerAttrs.dex} Dex / ${playerAttrs.int} Int.</div>
+    ${problems.length ? `<article class="panel health-card" style="margin-top: 16px;"><h3>Requirements and empty slots</h3>${renderList(problems, "warn", "")}</article>` : ""}
     ${renderGuideProgress(guideProgress)}
-    ${!guideProgress && profile.imported ? `<article class="panel health-card" style="margin-top: 16px;"><h3>No guide gear in this stage</h3><p class="mini-note">This build was imported without the guide's items, skills or passives, so the advice below is general. Use Import URL on the Mobalytics page, or import the .build files.</p></article>` : ""}
-    ${renderFourDecisionsCard(decisions)}
-    ${window.currentPobbBuild ? `<article class="panel health-card" style="margin-top: 16px;"><h3>pobb.in current build</h3>${renderPobbMiniCard(window.currentPobbBuild)}</article>` : ""}
-    ${buildEnablingNotes.length ? `<article class="panel health-card" style="margin-top: 16px;"><h3>Build-enabling gear</h3><p class="mini-note">These items carry a mechanic (granted skill, reservation waiver, status immunity, etc.) instead of a plain stat roll. Don't judge them by raw score alone.</p>${renderList(buildEnablingNotes, "warn", "None detected.")}</article>` : ""}
-    ${resistanceGaps.length ? `<article class="panel health-card" style="margin-top: 16px;"><h3>Resistance gap calculator</h3><p class="mini-note">Based on pobb.in final character stats, not just parsed gear affixes.</p>${renderResistanceGaps(resistanceGaps, playerLevel)}</article>` : ""}
-    ${fixSlots.length ? `<article class="panel health-card" style="margin-top: 16px;"><h3>Best slots to fix current problem</h3>${renderList(fixSlots, "warn", "No specific slot fix needed.")}</article>` : ""}
+    ${!guideProgress && profile.imported ? `<article class="panel health-card" style="margin-top: 16px;"><h3>No guide gear in this stage</h3><p class="mini-note">This build was imported without the guide's items, skills or passives. Use Import URL on the Mobalytics page, or import the .build files.</p></article>` : ""}
+    ${window.currentPobbBuild ? `<article class="panel health-card" style="margin-top: 16px;"><h3>Imported character</h3>${renderPobbMiniCard(window.currentPobbBuild)}</article>` : ""}
     <article class="panel health-card" style="margin-top: 16px;">
       <h3>Gear affix totals</h3>
-      <p class="mini-note">These are totals parsed from equippable item affixes only. The pobb.in card above is the final character stat summary.</p>
+      <p class="mini-note">Added up from the modifiers of the items you can wear, not your final character stats.</p>
       ${renderGearTotals(gearTotals)}
-    </article>
-    <div class="health-grid">
-      <article class="panel health-card">
-        <h3>What stats do I need next?</h3>
-        ${renderList(neededStats, "warn", "No urgent stat gaps detected.")}
-      </article>
-      <article class="panel health-card">
-        <h3>Weakest slots</h3>
-        ${renderList(weak, "bad", "Paste more gear to rank weak slots.")}
-      </article>
-      <article class="panel health-card">
-        <h3>Warnings</h3>
-        ${renderList([...pobbWarnings, ...levelProblems, ...attributeProblems, ...missing], "warn", "No level, attribute, resistance, or missing-slot warnings from this pass.")}
-      </article>
-    </div>
-    ${(() => {
-      const { survival, damage } = splitUpgradesToBuckets(nextSteps);
-      const isEarly = playerLevel <= 25;
-      const isEndgame = playerLevel >= 65;
-      const surviveBadge = isEndgame ? "cap resists first" : isEarly ? "comfort & life" : "vital defense";
-      const damageBadge = isEarly ? "top priority for campaign" : isEndgame ? "after resists improve" : "progression balance";
-      const damageFallback = isEarly
-        ? "Upgrade weapon flat damage and attack speed for faster campaign clearing."
-        : isEndgame
-          ? "Focus on reaching 75% resists first, then return here for damage advice."
-          : "Keep balancing offense and defense as you progress through the acts.";
-      return `<div class="upgrade-split-grid" style="margin-top:16px">
-        <article class="panel health-card survival-card">
-          <h3>Survival upgrades <span class="upgrade-label-badge survive">${escapeHtml(surviveBadge)}</span></h3>
-          ${renderList(survival.length ? survival : ["No urgent survival upgrades detected."], "warn", "")}
-        </article>
-        <article class="panel health-card damage-card">
-          <h3>Damage upgrades <span class="upgrade-label-badge damage">${escapeHtml(damageBadge)}</span></h3>
-          ${renderList(damage.length ? damage : [damageFallback], "warn", "")}
-        </article>
-      </div>`;
-    })()}
-    <article class="panel health-card" style="margin-top: 16px;">
-      <h3>Shopping list for this stage</h3>
-      ${renderShoppingList(shoppingList)}
     </article>
     <article class="panel health-card" style="margin-top: 16px;">
       <h3>Slot summary</h3>
-      <table class="slot-table"><thead><tr><th>Slot</th><th>Pasted item</th><th>Score</th><th>Requires</th><th>Guide target</th></tr></thead><tbody>${rowHtml}</tbody></table>
+      <table class="slot-table"><thead><tr><th>Slot</th><th>Your item</th><th>Requires</th><th>Guide target</th></tr></thead><tbody>${rowHtml}</tbody></table>
     </article>
-  `;
+  </details>`;
 }
 
+// ─── AI health report ──────────────────────────────────────────────────────────────────
 
+/** The AI writes the report. The data it is based on is shown below it. */
+async function runHealthReport() {
+  analyzeBuildHealth();
+  const box = document.querySelector("#aiPlan");
+  const button = document.querySelector("#healthReportBtn");
+  button.disabled = true;
+  box.innerHTML = `<article class="panel health-card"><h3>Build health</h3><p class="mini-note">Checking every item, your skills and your guide…</p></article>`;
+  const res = await window.poe2Coach.planUpgrades({ session: buildSessionData() }).catch(err => ({ ok: false, error: err.message }));
+  button.disabled = false;
+  window.lastPlan = res.ok ? res.advice : null;
+  box.innerHTML = renderPlan(res);
+  // Without a report the data is all there is, so open it.
+  const facts = document.querySelector("#healthFacts");
+  if (facts) facts.open = !res.ok;
+}
 
+const HEALTH_LABELS = { good: ["good-text", "Good"], fair: ["warn-text", "Fair"], weak: ["bad-text", "Weak"], unknown: ["", "Not known"] };
+const GEAR_LABELS = { keep: ["good-text", "Keep equipped"], upgrade: ["warn-text", "Upgrade when you can"], replace: ["bad-text", "Replace"] };
+
+function renderPlan(res) {
+  if (!res.ok) return `<article class="panel health-card"><h3>No report</h3><p class="mini-note">${escapeHtml(res.error)}</p></article>`;
+  const { summary, health, gear, steps, notYet, unknowns } = res.advice;
+  const extra = (title, items) => (items.length ? `<h4>${title}</h4>${renderList(items, "", "")}` : "");
+  const healthRows = health.map(entry => {
+    const [tone, name] = HEALTH_LABELS[entry.state];
+    return `<tr><td>${escapeHtml(label(entry.area))}</td><td><strong class="${tone}">${name}</strong></td><td>${escapeHtml(entry.finding)}</td></tr>`;
+  }).join("");
+  const gearRows = gear.map(entry => {
+    const [tone, name] = GEAR_LABELS[entry.verdict] || ["", "Not judged"];
+    return `<tr><td>${escapeHtml(label(entry.slot))}</td><td>${escapeHtml(entry.name)}</td><td><strong class="${tone}">${name}</strong></td><td>${escapeHtml(entry.reason)}${entry.lookFor ? `<p class="mini-note">Look for: ${escapeHtml(entry.lookFor)}</p>` : ""}</td></tr>`;
+  }).join("");
+  return `<article class="panel health-card">
+    <h3>Build health</h3>
+    <p id="planStale" class="mini-note warn-text hidden">Your gear or stage may have changed since this report was written. Run the report again to update it.</p>
+    <p>${escapeHtml(summary)}</p>
+    ${healthRows ? `<table class="slot-table"><tbody>${healthRows}</tbody></table>` : ""}
+    <h3 style="margin-top:24px">What to do next</h3>
+    <ol>${steps.map(step => `<li style="margin-bottom:10px"><strong>${escapeHtml(step.title)}</strong>${step.slot ? ` <span class="tag">${escapeHtml(label(step.slot))}</span>` : ""}<br>
+      ${escapeHtml(step.why)} ${escapeHtml(step.how)}
+      <p class="mini-note">${step.evidence ? `From your data: ${escapeHtml(step.evidence)}` : "General advice, not taken from your data."}</p></li>`).join("")}</ol>
+    ${gearRows ? `<h3 style="margin-top:24px">Your equipped gear</h3><table class="slot-table"><thead><tr><th>Slot</th><th>Item</th><th>Verdict</th><th>Why</th></tr></thead><tbody>${gearRows}</tbody></table>` : ""}
+    ${extra("Not yet", notYet)}${extra("Not known", unknowns)}
+    <p class="mini-note">${escapeHtml(res.model)}${res.cached ? " · saved answer" : ` · ${escapeHtml(res.durationSec)}s`}</p>
+  </article>`;
+}
 
 /** PoB's DPS with hits and damage over time apart, e.g. "Hit 88 · Poison 140 (Poisonburst Arrow)". */
 function describeDps(stats = {}) {
@@ -3823,95 +2407,6 @@ function describeDps(stats = {}) {
   }
   const text = parts.length ? parts.join(" · ") : String(stats.dps ?? "—");
   return stats.mainSkill ? `${text} (${stats.mainSkill})` : text;
-}
-
-/** A poison build judged by hit DPS gets the wrong advice; say which number PoB shows. */
-function dpsWarningForFocus(stats = {}, focus = null) {
-  if (!focus?.poison || !(Number(stats.dps) > 0)) return "";
-  if (stats.poisonDps > 0) return "";
-  const skill = stats.mainSkill ? `${stats.mainSkill}, PoB's main skill` : "PoB's main skill";
-  return Number.isFinite(stats.hitDps)
-    ? `PoB's DPS (${stats.dps}) is hit damage from ${skill}, with no poison counted. Make your poison skill the main skill in PoB to see poison DPS; until then, judge damage upgrades by flat physical/chaos damage and poison stats, not this number.`
-    : `PoB's DPS (${stats.dps}) may be hit damage only. Poison is damage over time, so judge damage upgrades by flat physical/chaos damage and poison stats, not this number.`;
-}
-
-function pobbWarningsForReport(build, playerLevel = 1, focus = null) {
-  const stats = build?.stats || {};
-  const res = stats.resistances || {};
-  const warnings = [];
-
-  const level = Number(playerLevel || stats.level || 1);
-  const targetInfo = getLevelResistTarget(level);
-
-  const addResWarning = (name, value) => {
-    const n = Number(value);
-    if (!Number.isFinite(n)) return;
-    if (name === "Chaos") {
-      if (targetInfo.isEndgame && n < -30) {
-        warnings.push(`Chaos resistance is deeply negative (${n}%). In endgame maps, aim for at least 0% to +30% to mitigate sudden chaos hits.`);
-      }
-      // Never warn about negative chaos during campaign leveling
-      return;
-    }
-
-    if (targetInfo.isEndgame) {
-      if (n < 0) {
-        warnings.push(`${name} resistance is negative (${n}%). In maps, this causes lethal incoming damage. Prioritize capping on jewelry or benchcraft.`);
-      } else if (n < targetInfo.minAcceptable) {
-        warnings.push(`${name} resistance is well below 75% cap (${n}%). Upgrade jewelry or armor to improve elemental defense.`);
-      } else if (n < 75) {
-        warnings.push(`${name} resistance is close to cap (${n}%). Finish capping to 75% with a benchcraft or small upgrade.`);
-      }
-    } else {
-      // Leveling / Campaign
-      if (n < targetInfo.criticalThreshold) {
-        warnings.push(`${name} resistance is very low for ${targetInfo.stageName} (${n}%). Pick up a ruby/topaz/sapphire ring or benchcraft to avoid spike damage.`);
-      } else if (n < targetInfo.minAcceptable) {
-        warnings.push(`${name} resistance is below 0% (${n}%). Aim for around ${targetInfo.target}% for ${targetInfo.stageName} comfort when convenient.`);
-      }
-    }
-  };
-
-  addResWarning("Fire", res.fire);
-  addResWarning("Cold", res.cold);
-  addResWarning("Lightning", res.lightning);
-  addResWarning("Chaos", res.chaos);
-
-  const life = Number(stats.life || 0);
-  const ehp = Number(stats.eHP || 0);
-  if (level >= 65 && life > 0 && life < 1500) warnings.push(`Life looks low for endgame level ${level} (${life}). Prioritize life on armor, belt, and jewelry.`);
-  else if (level >= 40 && level < 65 && life > 0 && life < 850) warnings.push(`Life is a little light for level ${level} (${life}). Keep upgrading life on defensive/jewelry slots.`);
-  else if (level >= 25 && level < 40 && life > 0 && life < 400) warnings.push(`Life looks low for level ${level} (${life}). Look for +Life rolls on belt and armor.`);
-  else if (level >= 18 && level < 25 && life > 0 && life < 500) warnings.push(`Life at ${life} is okay-ish for level ${level}, but lacks defensive padding for Act 2. Look for +Life on belt, rings, and body armor.`);
-  else if (level >= 15 && level < 18 && life > 0 && life < 200) warnings.push(`Life looks low for level ${level} (${life}). Look for +Life on your belt, rings, or body armor.`);
-
-  if (level >= 50 && ehp > 0 && ehp < 1500) warnings.push(`eHP is modest for level ${level} (${ehp}). Improve resistances and add life before focusing only on damage.`);
-
-  const hit = Number(stats.hitChance || 0);
-  if (hit > 0 && hit <= 75) {
-    warnings.push(`Hit chance is critically low (${hit}%). Over ${100 - hit}% of your attacks miss! Accuracy rating is hurting your damage much more than gear damage rolls.`);
-  } else if (hit > 0 && hit < 90) {
-    warnings.push(`Hit chance is low (${hit}%). Accuracy or level difference may be hurting damage consistency.`);
-  }
-
-  const gemsLower = (build.gems || []).join(" ").toLowerCase();
-  const looksMinion = /skeleton|skeletal|zombie|spectre|golem|raging spirit|summon|minion/.test(gemsLower);
-  const spirit = Number(stats.spirit);
-  if (looksMinion) {
-    if (Number.isFinite(spirit) && spirit > 0) {
-      warnings.push(`Spirit: ${spirit}. This is your minion/aura budget — every extra Spirit lets you summon another minion or run another aura. Prioritize +Spirit on gear/tree if you're capped out on minions.`);
-    } else {
-      warnings.push("This looks like a minion/aura build, but Spirit wasn't found on the pobb.in page. Spirit is your minion/aura budget — worth checking manually in-game.");
-    }
-  }
-
-  if (!build.equippedGearText && (build.gear || []).length) {
-    warnings.push("pobb.in imported gear names, but full item affixes were not decoded. Overlay comparisons may use saved/manual gear until full item text is available.");
-  }
-
-  // Last, so resistance and life problems stay first in "next steps".
-  const dpsWarning = dpsWarningForFocus(stats, focus);
-  return [...new Set(warnings)].slice(0, dpsWarning ? 7 : 8).concat(dpsWarning ? [dpsWarning] : []);
 }
 
 function renderPobbMiniCard(build) {
@@ -3953,11 +2448,6 @@ function clearItems() {
   results.innerHTML = "";
 }
 
-function formatScore(value) {
-  if (value > 0) return `+${value}`;
-  return `${value}`;
-}
-
 function label(key) {
   const labels = { body: "Body Armor", quiver: "Quiver", offhand: "Offhand", flask: "Flask", charm: "Charm" };
   return labels[key] || String(key).charAt(0).toUpperCase() + String(key).slice(1);
@@ -3969,25 +2459,7 @@ if (typeof window !== "undefined" && typeof document !== "undefined" && document
 
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
-    BUILD_PROFILES,
-    inferBuildFocus,
-    buildFocusText,
-    flatDamageTerm,
-    describeDps,
-    dpsWarningForFocus,
-    movementSpeedCovered,
-    getAllowedSlotsForFocus,
-    createPobProfile,
-    buildImportedRules,
-    defaultQuarterstaffRules,
-    defaultQuarterstaffSlotRules,
-    convertGuideItemToPasteText,
-    buildNeededStats,
-    buildShoppingList,
-    healthAdviceForSlot,
-    buildNextSteps,
-    buildFixSlotsReport,
-    pobbWarningsForReport,
-    getLevelResistTarget,
+    BUILD_PROFILES, inferBuildFocus, buildFocusText, describeDps, getAllowedSlotsForFocus,
+    createPobProfile, convertGuideItemToPasteText,
   };
 }

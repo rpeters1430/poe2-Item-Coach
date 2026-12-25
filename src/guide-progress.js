@@ -144,26 +144,6 @@
     return (physical + other) * base[2] * (1 + (totals["#% increased attack speed"] || 0) / 100);
   }
 
-  const isWeaponDamageLine = line => /^(?:added (?:physical|fire|cold|lightning|chaos)|#% increased (?:physical damage|attack speed))$/.test(parseStat(line)?.key || "");
-
-  /**
-   * Scores an attack weapon on real damage, where 100 equals the guide's weapon
-   * (or a decent one for the level). Null when the damage is unknown.
-   */
-  function weaponScore(text, stageData, playerLevel, focus) {
-    if (focus?.minion || focus?.unarmed || (focus?.spell && !focus?.attack)) return null;
-    const dps = weaponDps(text);
-    if (!dps) return null;
-    const target = stageTargets(stageData).find(t => t.slot === "weapon" && !t.secondSet && !t.unique);
-    let reference = target && target.level <= playerLevel ? weaponDps([target.name, ...target.stats].join("\n")) : 0;
-    if (!reference) {
-      const type = findWeaponBase(text)?.[4];
-      const usable = Object.values(data.weapons).filter(w => w[3] <= Math.max(playerLevel, 1) && (!type || w[4] === type));
-      reference = 1.5 * Math.max(...usable.map(w => ((w[0] + w[1]) / 2) * w[2]), 1);
-    }
-    return { points: Math.min(250, Math.round((100 * dps) / reference)), note: `About ${Math.round(dps)} damage per second (a good weapon for this stage has about ${Math.round(reference)}).` };
-  }
-
   // ── Guide targets ───────────────────────────────────────────────────────────
 
   /** Stat lines a guide item asks for. With markup, only the "Look for" / mod lists after the divider count. */
@@ -408,22 +388,5 @@
     };
   }
 
-  /** Score bonus for a modifier the guide stage lists for this slot. */
-  function guideBonus(line, slot, stageData) {
-    const have = parseStat(line);
-    if (!have) return null;
-    for (const target of stageTargets(stageData)) {
-      if (target.slot !== slot || target.secondSet) continue;
-      for (const text of target.stats) {
-        const want = parseStat(text);
-        const sameAdded = slot !== "weapon" && want.key.startsWith("added ") && have.key.startsWith("added ");
-        if (want.key !== have.key && !sameAdded) continue;
-        const ratio = want.value ? Math.min(1.25, have.value / want.value) : 1;
-        return { points: Math.max(2, Math.round(14 * ratio)), note: `The guide lists this for this slot (${text}).` };
-      }
-    }
-    return null;
-  }
-
-  return { build, parseStat, stripMarkup, cleanLine, guideItemName, skillUnlockLevel, hasAscended, stageTargets, stagePassives, compareItem, compareGear, compareSkills, comparePassives, gemInfo, guideBonus, weaponType, weaponDps, weaponScore, isWeaponDamageLine };
+  return { build, parseStat, stripMarkup, cleanLine, guideItemName, skillUnlockLevel, hasAscended, stageTargets, stagePassives, compareItem, compareGear, compareSkills, comparePassives, gemInfo, weaponType, weaponDps };
 }));

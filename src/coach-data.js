@@ -8,7 +8,6 @@
 
 const { parseItem } = require("./parser.js");
 const GuideProgress = require("./guide-progress.js");
-const RecommendationEngine = require("./recommendation-engine.js");
 
 const SLOT_LABELS = { body: "Body Armour" };
 const slotLabel = slot => SLOT_LABELS[slot] || slot.charAt(0).toUpperCase() + slot.slice(1);
@@ -34,7 +33,9 @@ function readItem(text) {
 
 // A profile made from the character itself is not a guide to compare it with.
 function hasGuide(profile) {
-  return Boolean(profile) && profile.source !== "pob";
+  if (!profile || profile.source === "pob") return false;
+  // Without an import the app saves its built-in placeholder profile, which has no guide data.
+  return Boolean(profile.mobalytics) || Object.values(profile.stages || {}).some(stage => stage?.data);
 }
 
 function readSession(session) {
@@ -72,11 +73,8 @@ function guideProgress(session) {
 function character(session, savedAt = null) {
   const s = readSession(session);
   const stats = s.pobBuild?.stats || {};
-  const { context, q2_topProblems: problems, q4_ignoreRightNow: ignore } = RecommendationEngine.generateNextDecisions({
-    pobBuild: s.pobBuild, profile: s.profile, activeStage: s.stage, playerLevel: s.level, playerAttrs: s.attributes,
-  });
   const warnings = [];
-  if (!hasGuide(s.profile)) warnings.push("No build guide is imported, so there is nothing to compare the character with. Ask the player to import one in the app's settings.");
+  if (!hasGuide(s.profile)) warnings.push("No build guide is imported, so there is nothing to compare the character with. One can be imported in the app's settings.");
   if (!s.pobBuild) warnings.push("No Path of Building or poe.ninja character is imported, so stats, skills and passives are unknown.");
   if (stats.level && stats.level !== s.level) warnings.push(`The character was imported at level ${stats.level}, but the app is set to level ${s.level}.`);
   if (s.stage && (s.level < s.stage.minLevel || s.level > s.stage.maxLevel)) {
@@ -102,14 +100,6 @@ function character(session, savedAt = null) {
     } : null,
     nextStepsNote: "Made by comparing stats line by line. Check the equipped item's text before advising to replace it, above all for uniques.",
     nextStepsFromGuide: guideProgress(session)?.steps || [],
-    appRulesOfThumb: {
-      note: "General heuristics from the app, not from the guide. The guide wins if they disagree.",
-      act: context.baseline.actName,
-      elementalResistanceTarget: context.baseline.resistTarget,
-      expectedLife: context.baseline.expectedLife,
-      problems: problems.map(p => `${p.title}. ${p.detail}`),
-      ignoreForNow: ignore,
-    },
     playerPreferences: session?.userPreferences || [],
   };
 }
@@ -188,4 +178,4 @@ function checkItem(session, text) {
   };
 }
 
-module.exports = { character, guideProgress, equippedItems, guideStage, checkItem, splitItems };
+module.exports = { readSession, hasGuide, character, guideProgress, equippedItems, guideStage, checkItem, splitItems };

@@ -12,17 +12,8 @@ global.window = {
 };
 
 const {
-  BUILD_PROFILES,
   inferBuildFocus,
   getAllowedSlotsForFocus,
-  buildImportedRules,
-  convertGuideItemToPasteText,
-  buildNeededStats,
-  buildShoppingList,
-  healthAdviceForSlot,
-  buildNextSteps,
-  buildFixSlotsReport,
-  pobbWarningsForReport,
 } = require("../src/app.js");
 
 // Extract helper functions from source files safely without booting Electron / DOM
@@ -56,23 +47,14 @@ const { parseItem, inferSlot } = require("../src/parser.js");
 const overlaySandbox = { parseItem, inferSlot };
 vm.createContext(overlaySandbox);
 vm.runInContext(`
-${extractFunction(overlayCode, "defaultFrostRules")}
-${extractFunction(overlayCode, "defaultGenericRules")}
-${extractFunction(overlayCode, "defaultQuarterstaffRules")}
-${extractFunction(overlayCode, "defaultQuarterstaffSlotRules")}
-${extractFunction(overlayCode, "defaultSlotRules")}
-${overlayCode.match(/const DEFAULT_PROFILES = \{[\s\S]*?\n\};/)[0]}
-${extractFunction(overlayCode, "accuracyMultiplier")}
 ${extractFunction(overlayCode, "splitItems")}
 ${extractFunction(overlayCode, "itemIdentity")}
 ${extractFunction(overlayCode, "sameItemIdentity")}
 ${extractFunction(overlayCode, "findSavedGearEntry")}
-${overlayCode.match(/function uncutGemLevel[\s\S]*?\/\/ ─── Coach panel renderer/)[0].replace(/\/\/ ─── Coach panel renderer[\s\S]*$/, "")}
+${overlayCode.match(/function uncutGemLevel[\s\S]*?\/\/ ─── Coach panel/)[0].replace(/\/\/ ─── Coach panel[\s\S]*$/, "")}
 `, overlaySandbox);
 
 const {
-  accuracyMultiplier,
-  DEFAULT_PROFILES,
   itemIdentity,
   sameItemIdentity,
   findSavedGearEntry,
@@ -268,159 +250,6 @@ console.log("3. Testing PoB slot and text helpers in main.js...");
   }]);
 
   console.log("  PASS: PoB slot helpers properly distinguish quarterstaves, staves, and shields");
-}
-
-// ─── Test 4: accuracyMultiplier ──────────────────────────────────────────────
-console.log("4. Testing accuracyMultiplier...");
-{
-  assert.equal(accuracyMultiplier(62), 2.0, "62% hit chance should get 2.0x multiplier due to severe miss penalty");
-  assert.equal(accuracyMultiplier(70), 2.0, "70% hit chance should get 2.0x multiplier");
-  assert.equal(accuracyMultiplier(75), 1.6, "75% hit chance should get 1.6x multiplier");
-  assert.equal(accuracyMultiplier(85), 1.0, "85% hit chance should get standard 1.0x multiplier");
-  assert.equal(accuracyMultiplier(96), 0.15, "96% hit chance should be reduced to 0.15x");
-
-  console.log("  PASS: accuracyMultiplier scales accuracy value up for low hit chance");
-}
-
-// ─── Test 5: Build Health & Coaching for Level 20 Quarterstaff Monk ──────────
-console.log("5. Testing build health coaching for Level 20 Quarterstaff Monk...");
-{
-  const profile = BUILD_PROFILES.quarterstaffMonk;
-  const stageKey = "act1_2";
-  const playerLevel = 20;
-  const playerAttrs = { str: 45, dex: 55, int: 35 };
-
-  // Mock character data matching user scenario
-  global.window.currentPobbBuild = {
-    stats: {
-      level: 20,
-      hitChance: 62,
-      life: 438,
-      resistances: { fire: 15, cold: 20, lightning: 10, chaos: -15 },
-    },
-  };
-
-  const rows = [
-    {
-      slot: "weapon",
-      score: 38,
-      entry: { scored: { totalScore: 38, scores: { damage: 20, synergy: 18 }, item: { name: "Gnarled Quarterstaff", raw: "Quarterstaff\nAdds 2 to 4 Physical Damage" } } },
-    },
-    {
-      slot: "helmet",
-      score: 25,
-      entry: { scored: { totalScore: 25, scores: { defense: 15, resistance: 10 }, item: { name: "Iron Mask" } } },
-    },
-    {
-      slot: "body",
-      score: 30,
-      entry: { scored: { totalScore: 30, scores: { defense: 20, resistance: 10 }, item: { name: "Silk Robe" } } },
-    },
-    {
-      slot: "gloves",
-      score: 22,
-      entry: { scored: { totalScore: 22, scores: { damage: 10, defense: 12 }, item: { name: "Rawhide Gloves" } } },
-    },
-    {
-      slot: "boots",
-      score: 24,
-      entry: { scored: { totalScore: 24, scores: { mobility: 10, defense: 14 }, item: { name: "Rawhide Boots", raw: "10% increased Movement Speed\n+15 to maximum Life" } } },
-    },
-    {
-      slot: "ring",
-      score: 18,
-      entry: { scored: { totalScore: 18, scores: { resistance: 12, attributes: 6 }, item: { name: "Iron Ring" } } },
-    },
-    {
-      slot: "amulet",
-      score: 0,
-      entry: { scored: { totalScore: 0, scores: {}, item: { name: "Old Amulet" } } },
-    },
-    {
-      slot: "belt",
-      score: 0,
-      entry: { scored: { totalScore: 0, scores: {}, item: { name: "Worn Sash" } } },
-    },
-  ];
-
-  const equippedRows = rows;
-  const gearTotals = {
-    movementSpeed: 10,
-    life: 35,
-    fireRes: 10,
-    coldRes: 10,
-    lightningRes: 0,
-    allRes: 5,
-    addedPhysicalAvg: 3,
-    addedColdAvg: 0,
-    addedLightningAvg: 0,
-    addedFireAvg: 0,
-    attackSpeed: 0,
-  };
-
-  // 5a. Needed Stats
-  const needed = buildNeededStats({
-    rows,
-    equippedRows,
-    futureRows: [],
-    gearTotals,
-    requirementProblems: [],
-    profile,
-    stageKey,
-    playerLevel,
-    playerAttrs,
-  });
-
-  assert.ok(needed.some(n => n.includes("Hit chance is only 62%")), "Must warn critically about 62% hit chance");
-  assert.ok(needed.some(n => n.includes("Quarterstaff score is only +38")), "Must note Quarterstaff +38 score bottleneck");
-  assert.ok(needed.some(n => n.includes("10% is better than before, but upgrading to 15–20%+")), "Must advise on 10% vs 15-20%+ boots");
-  assert.ok(!needed.some(n => /quiver/i.test(n)), "Needed stats must NOT mention quiver for Quarterstaff Monk");
-
-  // 5b. Shopping List
-  const shopping = buildShoppingList(profile, stageKey, rows, playerLevel);
-  const shoppingSlots = shopping.map(s => s.slot);
-  assert.ok(!shoppingSlots.includes("quiver"), "Shopping list must NEVER include quiver for Quarterstaff Monk");
-  assert.ok(!shoppingSlots.includes("offhand"), "Shopping list must NOT include offhand for Quarterstaff Monk");
-  // Check deduplication (ring should appear once)
-  const ringCount = shoppingSlots.filter(s => s === "ring").length;
-  assert.equal(ringCount, 1, "Shopping list slots must be deduplicated (only 1 ring card)");
-
-  const weaponCard = shopping.find(s => s.slot === "weapon");
-  assert.ok(weaponCard.items.some(i => i.includes("Accuracy")), "Quarterstaff weapon shopping advice should include Accuracy when hit chance is low");
-
-  // 5c. Health Advice For Slot
-  const amuletAdvice = healthAdviceForSlot("amulet", rows.find(r => r.slot === "amulet").entry.scored, profile);
-  assert.ok(amuletAdvice.includes("Zero score amulet"), "Must call out zero score amulet as upgrade opportunity");
-
-  const beltAdvice = healthAdviceForSlot("belt", rows.find(r => r.slot === "belt").entry.scored, profile);
-  assert.ok(beltAdvice.includes("Zero score belt"), "Must call out zero score belt as upgrade opportunity");
-
-  const weaponAdvice = healthAdviceForSlot("weapon", rows.find(r => r.slot === "weapon").entry.scored, profile);
-  assert.ok(weaponAdvice.includes("Quarterstaff score is only +38"), "Must provide Quarterstaff-specific bottleneck advice");
-  assert.ok(!weaponAdvice.includes("quiver"), "Weapon advice must NOT mention quiver");
-
-  const bootAdvice = healthAdviceForSlot("boots", rows.find(r => r.slot === "boots").entry.scored, profile);
-  assert.ok(bootAdvice.includes("10% movement speed is better than none, but 15–20%+"), "Must give calibrated boot speed advice");
-
-  // 5d. Next Steps
-  const steps = buildNextSteps(rows, equippedRows, [], [], [], profile, stageKey, playerLevel, playerAttrs);
-  assert.ok(steps.some(s => s.includes("Hit chance at 62% is a serious problem")), "Next steps must elevate hit chance urgency");
-  assert.ok(steps.some(s => s.includes("Level 22 Transition ahead")), "Next steps must note upcoming Level 22 Storm Wave/Siphoning Strike milestone");
-  assert.ok(steps.some(s => s.includes("zero-score slot(s)")), "Next steps must advise replacing zero score slots");
-  assert.ok(steps.some(s => s.includes("quarterstaff score is only +38")), "Next steps must advise upgrading staff");
-  assert.ok(!steps.some(s => /quiver/i.test(s)), "Next steps must NOT mention quiver for Quarterstaff Monk");
-
-  // 5e. Fix Slots Report
-  const fixSlots = buildFixSlotsReport(global.window.currentPobbBuild, rows, playerLevel, profile);
-  assert.ok(fixSlots.some(s => s.includes("Quarterstaff:")), "Fix slots report must refer to Quarterstaff, NOT Weapon / Quiver");
-  assert.ok(!fixSlots.some(s => /quiver/i.test(s)), "Fix slots report must NOT mention quiver");
-
-  // 5f. PoBB Warnings
-  const warnings = pobbWarningsForReport(global.window.currentPobbBuild, playerLevel);
-  assert.ok(warnings.some(w => w.includes("Hit chance is critically low (62%)")), "pobbWarnings must include critical hit chance warning");
-  assert.ok(warnings.some(w => w.includes("Life at 438 is okay-ish for level 20")), "pobbWarnings must note Life 438 is okay-ish but lacks defensive padding");
-
-  console.log("  PASS: All Level 20 Quarterstaff Monk coaching requirements validated!");
 }
 
 console.log("\nAll Monk Quarterstaff tests passed successfully! 🎉");

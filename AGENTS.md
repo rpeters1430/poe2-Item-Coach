@@ -18,7 +18,7 @@ Use Node.js 18 or newer. CI currently builds releases with Node 20.
 
 ## Coding Style & Naming Conventions
 
-Match the surrounding plain-JavaScript style: two-space indentation, double-quoted strings, semicolons, trailing commas in multiline structures, and `const`/`let` rather than `var`. Use `camelCase` for variables and functions, `UPPER_SNAKE_CASE` for constants, and kebab-case filenames such as `recommendation-engine.js`. Keep Electron main-process, preload, and renderer responsibilities separate. There is no configured formatter or linter, so run `npm run check` before committing and avoid unrelated formatting churn.
+Match the surrounding plain-JavaScript style: two-space indentation, double-quoted strings, semicolons, trailing commas in multiline structures, and `const`/`let` rather than `var`. Use `camelCase` for variables and functions, `UPPER_SNAKE_CASE` for constants, and kebab-case filenames such as `guide-progress.js`. Keep Electron main-process, preload, and renderer responsibilities separate. There is no configured formatter or linter, so run `npm run check` before committing and avoid unrelated formatting churn.
 
 ## Testing Guidelines
 

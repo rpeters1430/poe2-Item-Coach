@@ -316,7 +316,7 @@
               <input id="buildFolderInput" type="file" accept=".build,application/json,.json" webkitdirectory directory multiple />
             </label>
           </div>
-          <div id="importSummary" class="import-result">No build imported yet — using neutral generic attack scoring.</div>
+          <div id="importSummary" class="import-result">No build imported yet — advice can only be general.</div>
         </div>
       </div>
 
@@ -350,7 +350,7 @@
       <div class="tab-pane" id="tab-pobb">
         <div class="pane-header">
           <h2>Import from pobb.in / Path of Building</h2>
-          <p>Paste a <strong>pobb.in</strong> share link, build id, or the complete raw Path of Building export code. Raw codes are decoded locally and never uploaded. This works without a guide: items are then scored for the weapon and skills in the code.</p>
+          <p>Paste a <strong>pobb.in</strong> share link, build id, or the complete raw Path of Building export code. Raw codes are decoded locally and never uploaded. This works without a guide: items are then judged for the character in the code.</p>
         </div>
         <div class="import-card">
           <h3>Build link or export code</h3>
@@ -366,7 +366,7 @@
       <div class="tab-pane" id="tab-character">
         <div class="pane-header">
           <h2>Character</h2>
-          <p>Set your current level, attributes, and which build stage you're on. These are used for requirement checks and score weighting.</p>
+          <p>Set your current level, attributes, and which build stage you're on. The AI uses these, and the app checks item requirements with them.</p>
         </div>
 
         <div class="profile-sel" style="grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));">
@@ -428,13 +428,14 @@
       <div class="tab-pane" id="tab-health">
         <div class="pane-header">
           <h2>Build health report</h2>
-          <p>Generates a snapshot of your current gear: weakest slots, resistance gaps, missing attributes, shopping list.</p>
+          <p>The AI writes this report from your character, gear and guide: how healthy the build is, whether each item should stay equipped, and what to do next.</p>
         </div>
         <div class="btn-row">
           <button class="btn primary" id="healthReportBtn">Run report</button>
           <button class="btn" id="exportReportBtn">Copy report text</button>
         </div>
         <div id="exportStatus" class="ai-status"></div>
+        <div id="aiPlan" style="margin-top:16px"></div>
         <div id="healthResults" class="hidden"></div>
       </div>
 
@@ -565,11 +566,15 @@
       <div class="tab-pane" id="tab-ai">
         <div class="pane-header">
           <h2>AI Coach</h2>
-          <p>Optional. API keys are stored locally in Electron's userData folder and never written to build files or exported reports. The rule engine works fully without AI.</p>
+          <p>The AI makes every recommendation in this app, so it needs an API key. Your key is stored on this computer and never written to build files or exported reports. Your character, gear, guide notes and copied items are sent to the provider you choose. Without a key you still get the facts: stat changes, requirements and guide differences.</p>
         </div>
         <div class="ai-check-row">
           <input id="aiEnabled" type="checkbox" />
-          <label for="aiEnabled">Enable AI Coach (used in overlay and reports)</label>
+          <label for="aiEnabled">Enable AI Coach</label>
+        </div>
+        <div class="ai-check-row">
+          <input id="aiAutoJudge" type="checkbox" checked />
+          <label for="aiAutoJudge">Judge every item I copy. Each new item is one paid request; turn this off to ask only when you press "Ask AI".</label>
         </div>
         <div class="ai-form-grid">
           <label>Provider
@@ -581,12 +586,12 @@
           </label>
           <label>Model
             <select id="aiModelPreset">
-              <option value="gemini-2.5-flash" data-provider="gemini">Gemini 2.5 Flash (Default)</option>
-              <option value="gemini-2.5-flash-lite" data-provider="gemini">Gemini 2.5 Flash Lite</option>
-              <option value="gpt-5.4-nano"  data-provider="openai">GPT-5.4 Nano</option>
-              <option value="gpt-5.1-mini"  data-provider="openai">GPT-5.1 Mini</option>
-              <option value="claude-haiku-4-5-20251001" data-provider="claude">Claude Haiku 4.5</option>
-              <option value="claude-sonnet-4-6" data-provider="claude">Claude Sonnet 4.6</option>
+              <option value="gemini-3.8-flash" data-provider="gemini">Gemini 3.8 Flash (default)</option>
+              <option value="gemini-3.5-flash-lite" data-provider="gemini">Gemini 3.5 Flash-Lite (cheaper)</option>
+              <option value="gpt-6.1-terra" data-provider="openai">GPT-6.1 Terra (default)</option>
+              <option value="gpt-6-luna" data-provider="openai">GPT-6 Luna (cheaper)</option>
+              <option value="claude-haiku-5-5" data-provider="claude">Claude Haiku 5.5 (default)</option>
+              <option value="claude-sonnet-5-6" data-provider="claude">Claude Sonnet 5.6 (smarter, costs more)</option>
               <option value="custom">Custom…</option>
             </select>
           </label>
@@ -606,7 +611,6 @@
         <div class="btn-row">
           <button class="btn primary" id="saveAISettingsBtn">Save AI settings</button>
           <button class="btn" id="testAISettingsBtn">Test connection</button>
-          <button class="btn" id="aiExplainReportBtn">AI explain latest report</button>
         </div>
         <div id="aiStatus" class="ai-status"></div>
         <div id="aiOutput" class="muted-box ai-output hidden" style="margin-top:10px"></div>
@@ -696,8 +700,6 @@
 <script src="parser.js"></script>
 <script src="poe2-mod-data.js"></script>
 <script src="poe2-unique-data.js"></script>
-<script src="build-knowledge.js"></script>
-<script src="recommendation-engine.js"></script>
 <script src="poe2-guide-data.js"></script>
 <script src="guide-progress.js"></script>
 <script src="app.js"></script>
@@ -718,54 +720,7 @@ document.querySelectorAll(".nav-item").forEach(btn => {
 });
 
 // ── Save to Overlay ────────────────────────────────────────────────────────────
-function serializeStatRules(rules) {
-  return (rules||[]).map(r => ({
-    ...r,
-    match: r.match instanceof RegExp ? r.match.toString() : String(r.match),
-  }));
-}
-
-function collectSession() {
-  if (typeof buildSessionData === "function") return buildSessionData();
-  const buildKey = document.getElementById("buildSelect")?.value;
-  const profile  = (typeof BUILD_PROFILES !== "undefined" && BUILD_PROFILES[buildKey]) || null;
-  const league   = document.getElementById("characterLeagueSelect")?.value || document.getElementById("trade-league")?.value || "poe2/Conquerors of Wraeclast";
-  const data = {
-    version: 11,
-    league,
-    buildKey,
-    startWithWindows: document.getElementById("startupCheckbox")?.checked || false,
-    slot:        document.getElementById("slotSelect")?.value,
-    stage:       document.getElementById("stageSelect")?.value,
-    actContext:  document.getElementById("actSelect")?.value  || "auto",
-    playerLevel: document.getElementById("playerLevel")?.value,
-    playerStr:   document.getElementById("playerStr")?.value,
-    playerDex:   document.getElementById("playerDex")?.value,
-    playerInt:   document.getElementById("playerInt")?.value,
-    fullGearText:       document.getElementById("fullGearText")?.value || "",
-    currentItem:        document.getElementById("currentItem")?.value  || "",
-    newItem:            document.getElementById("newItem")?.value      || "",
-    mobalyticsUrlInput: document.getElementById("mobalyticsUrlInput")?.value || "",
-    mobalyticsGuideText:document.getElementById("mobalyticsGuideText")?.value || "",
-    pobbInput:          document.getElementById("pobbInput")?.value    || "",
-    pobbBuild: window.currentPobbBuild || null,
-  };
-  // Include cleaned gear from equipment fields when available
-  const fieldTas = Array.from(document.querySelectorAll(".equipment-item-text"));
-  if (fieldTas.length) {
-    data.fullGearText = fieldTas.map(ta => ta.value.trim()).filter(Boolean).join("\n\n");
-  }
-  if (profile) {
-    data.importedProfile = {
-      name: profile.name, slots: profile.slots,
-      baseWeights: profile.baseWeights, stages: profile.stages,
-      statRules: serializeStatRules(profile.statRules),
-      slotRules: profile.slotRules,
-      importedStages: profile.importedStages || [],
-    };
-  }
-  return data;
-}
+const collectSession = () => buildSessionData();
 
 function setSaveStatus(msg, ok=true) {
   const el = document.getElementById("save-status");
@@ -819,6 +774,7 @@ if (charL && tradeL) {
 // ── AI Coach ──────────────────────────────────────────────────────────────────
 const aiEls = {
   enabled:         document.getElementById("aiEnabled"),
+  autoJudge:       document.getElementById("aiAutoJudge"),
   provider:        document.getElementById("aiProvider"),
   modelPreset:     document.getElementById("aiModelPreset"),
   modelCustom:     document.getElementById("aiModelCustom"),
@@ -865,9 +821,9 @@ function setAIStatus(msg, tone="") {
 }
 
 function modelDefault(provider) {
-  if (provider === "openai") return "gpt-5.4-nano";
-  if (provider === "claude") return "claude-haiku-4-5-20251001";
-  return "gemini-2.5-flash";
+  if (provider === "openai") return "gpt-6.1-terra";
+  if (provider === "claude") return "claude-haiku-5-5";
+  return "gemini-3.8-flash";
 }
 
 function syncModelOptions(sel="") {
@@ -891,6 +847,7 @@ async function loadAIForm() {
   try {
     const s = await window.poe2Coach.loadAISettings();
     aiEls.enabled.checked = Boolean(s.enabled);
+    aiEls.autoJudge.checked = s.autoJudge;
     aiEls.provider.value  = s.provider||"gemini";
     syncModelOptions(s.model||modelDefault(aiEls.provider.value));
     aiEls.apiKey.placeholder = s.hasApiKey ? "Saved — leave blank to keep" : "Paste API key";
@@ -901,6 +858,7 @@ async function loadAIForm() {
 async function saveAIForm() {
   const s = await window.poe2Coach.saveAISettings({
     enabled: aiEls.enabled.checked,
+    autoJudge: aiEls.autoJudge.checked,
     provider: aiEls.provider.value,
     model: selectedModel() || modelDefault(aiEls.provider.value),
     apiKey: aiEls.apiKey.value.trim(),
@@ -912,42 +870,11 @@ async function saveAIForm() {
   return s;
 }
 
-function renderAIResult(res) {
-  if (!res?.ok) {
-    aiEls.output.classList.remove("hidden");
-    const errorMsg = String(res?.error || "Unknown");
-    let userMsg = `Error: ${errorMsg}`;
-    
-    // Check error type
-    const lower = errorMsg.toLowerCase();
-    if (lower.includes("api key") || lower.includes("unauthorized") || lower.includes("key") || lower.includes("401") || lower.includes("key field")) {
-      userMsg = "Error: Missing or invalid API key. Please check the API Key field.";
-    } else if (lower.includes("model") || lower.includes("404") || lower.includes("not found")) {
-      userMsg = "Error: Invalid model ID. Please check the provider and model dropdown settings.";
-    } else if (lower.includes("429") || lower.includes("quota") || lower.includes("rate limit") || lower.includes("limit")) {
-      userMsg = "Error: Rate limited. Please wait a moment or switch models/providers.";
-    } else if (lower.includes("enotfound") || lower.includes("timeout") || lower.includes("timed out") || lower.includes("network") || lower.includes("connection")) {
-      userMsg = "Error: Network error. Please check your internet connection.";
-    }
-    
-    aiEls.output.textContent = userMsg;
-    setAIStatus("Request failed.", "err");
-    return;
-  }
-  const a = res.advice||{};
-  const lines = [];
-  if (a.verdict)                 lines.push(`Verdict: ${a.verdict}`);
-  if (a.summary)                 lines.push(a.summary);
-  if (a.nextActions?.length)     lines.push(`\nNext actions:\n• ${a.nextActions.join("\n• ")}`);
-  if (a.lookFor?.length)         lines.push(`\nLook for:\n• ${a.lookFor.join("\n• ")}`);
-  if (a.warnings?.length)        lines.push(`\nWarnings:\n• ${a.warnings.join("\n• ")}`);
-  if (a.doNotWorryAbout?.length) lines.push(`\nNot urgent:\n• ${a.doNotWorryAbout.join("\n• ")}`);
-  aiEls.output.classList.remove("hidden");
-  aiEls.output.textContent = lines.join("\n") || res.rawText || "No advice returned.";
-  
-  const providerLabel = res.provider === "gemini" ? "Gemini" : res.provider === "openai" ? "OpenAI" : "Claude";
-  const tokenInfo = res.tokens ? ` (${res.tokens} tokens, ${res.durationSec}s)` : ` (${res.durationSec}s)`;
-  setAIStatus(`✅ ${providerLabel} OK — ${res.model}${tokenInfo}`, "ok");
+function renderTestResult(res) {
+  aiEls.output.classList.toggle("hidden", res.ok);
+  aiEls.output.textContent = res.ok ? "" : res.error;
+  if (res.ok) setAIStatus(`✓ Working: ${res.model} answered in ${res.durationSec}s.`, "ok");
+  else setAIStatus("Request failed.", "err");
 }
 
 aiEls.provider.addEventListener("change", () => syncModelOptions(modelDefault(aiEls.provider.value)));
@@ -957,14 +884,7 @@ document.getElementById("saveAISettingsBtn").addEventListener("click", () => sav
 document.getElementById("testAISettingsBtn").addEventListener("click", async () => {
   await saveAIForm().catch(()=>{});
   setAIStatus("Testing…");
-  renderAIResult(await window.poe2Coach.requestAIAdvice({ kind:"test", message:"Return a short success JSON for PoE2 Gear Coach." }).catch(e=>({ok:false,error:e.message})));
-});
-document.getElementById("aiExplainReportBtn").addEventListener("click", async () => {
-  await saveAIForm().catch(()=>{});
-  if (!window.lastHealthReport && typeof analyzeBuildHealth==="function") analyzeBuildHealth();
-  const reportText = typeof buildExportText==="function" ? buildExportText(window.lastHealthReport) : "No report yet.";
-  setAIStatus("Asking AI Coach…");
-  renderAIResult(await window.poe2Coach.requestAIAdvice({ kind:"health-report", reportText, session:collectSession() }).catch(e=>({ok:false,error:e.message})));
+  renderTestResult(await window.poe2Coach.testAI().catch(e => ({ ok: false, error: e.message })));
 });
 
 loadAIForm();

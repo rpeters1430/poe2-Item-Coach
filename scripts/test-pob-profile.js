@@ -1,12 +1,11 @@
 // Run with: node scripts/test-pob-profile.js
-// Regression: a PoB code without a guide was scored as the default Quarterstaff Monk.
+// A PoB code without a guide must give a profile for that character.
 "use strict";
 
 const assert = require("node:assert/strict");
 global.window = { currentPobbBuild: null };
 global.GuideProgress = require("../src/guide-progress.js");
 const { createPobProfile } = require("../src/app.js");
-const Engine = require("../src/recommendation-engine.js");
 const CoachData = require("../src/coach-data.js");
 
 const item = (itemClass, base, mods = "") => `Item Class: ${itemClass}\nRarity: RARE\nTest Name\n${base}\n--------\n${mods}`;
@@ -17,47 +16,32 @@ const character = (className, mainSkill, weapon, extra = {}) => ({
   gear: extra.gear || [{ slot: weapon ? "weapon" : "belt", name: "Test Name" }],
   equippedGearText: [weapon, item("Belts", "Heavy Belt")].filter(Boolean).join("\n\n"),
 });
-const resolve = (build) => {
-  const profile = createPobProfile(build);
-  return { profile, archetype: Engine.resolveArchetype({ profile }), withCharacter: Engine.resolveArchetype({ profile, pobBuild: build }) };
-};
-const firstRule = (profile, line, category) => profile.statRules.find(rule => rule.category === category && rule.match.test(line));
-
 const cases = [
-  ["bow", character("Ranger", "Lightning Arrow", item("Bows", "Warmonger Bow")), "isBow", ["lightning"], "quiver"],
-  ["crossbow", character("Mercenary", "Permafrost Bolts", item("Crossbows", "Tense Crossbow")), "isCrossbow", ["cold"], "weapon"],
-  ["quarterstaff", character("Monk", "Ice Strike", item("Quarterstaves", "Long Quarterstaff")), "isQuarterstaff", ["cold"], "weapon"],
-  ["caster", character("Sorceress", "Fireball", item("Wands", "Bone Wand")), "isSpell", ["fire"], "offhand"],
-  ["minion", character("Witch", "Raise Zombie", item("Sceptres", "Rattling Sceptre")), "isMinion", [], "offhand"],
-  ["mace the import calls just Weapons", character("Warrior", "Boneshatter", item("Weapons", "Smithing Hammer")), "isMelee", [], "offhand"],
+  ["bow", character("Ranger", "Lightning Arrow", item("Bows", "Warmonger Bow")), "bow", ["lightning"], "quiver"],
+  ["crossbow", character("Mercenary", "Permafrost Bolts", item("Crossbows", "Tense Crossbow")), "crossbow", ["cold"], "weapon"],
+  ["quarterstaff", character("Monk", "Ice Strike", item("Quarterstaves", "Long Quarterstaff")), "quarterstaff", ["cold"], "weapon"],
+  ["caster", character("Sorceress", "Fireball", item("Wands", "Bone Wand")), "spell", ["fire"], "offhand"],
+  ["minion", character("Witch", "Raise Zombie", item("Sceptres", "Rattling Sceptre")), "minion", [], "offhand"],
+  ["mace the import calls just Weapons", character("Warrior", "Boneshatter", item("Weapons", "Smithing Hammer")), "melee", [], "offhand"],
 ];
 for (const [name, build, flag, elements, slot] of cases) {
-  const { profile, archetype, withCharacter } = resolve(build);
-  assert.ok(archetype[flag], `${name}: overlay archetype`);
-  assert.ok(withCharacter[flag], `${name}: health report archetype`);
-  assert.ok(archetype.allowedSlots.includes(slot), `${name}: ${slot} is allowed`);
+  const profile = createPobProfile(build);
+  assert.ok(profile.focus[flag], `${name}: focus`);
   assert.ok(profile.slots.includes(slot), `${name}: ${slot} can be selected`);
   assert.deepEqual(["fire", "cold", "lightning", "chaos"].filter(key => profile.focus[key]), elements, `${name}: elements`);
   console.log(`  PASS: ${name} build is recognised without a guide`);
 }
 
-const utility = resolve(character("Sorceress", "Spark", item("Wands", "Bone Wand"), { skills: ["Skeletal Sniper", "Frost Bomb", "Ice Strike"] }));
-assert.ok(utility.withCharacter.isSpell && !utility.withCharacter.isMinion && !utility.withCharacter.isQuarterstaff);
-assert.equal(utility.profile.focus.cold, false);
+const utility = createPobProfile(character("Sorceress", "Spark", item("Wands", "Bone Wand"), { skills: ["Skeletal Sniper", "Frost Bomb", "Ice Strike"] }));
+assert.ok(utility.focus.spell && !utility.focus.minion && !utility.focus.quarterstaff);
+assert.equal(utility.focus.cold, false);
 console.log("  PASS: utility skills do not change the build");
 
-const caster = utility.profile;
-assert.ok(firstRule(caster, "80% increased Spell Damage", "synergy").points > 0);
-assert.ok(firstRule(caster, "+3 to Level of all Spell Skills", "synergy").points > 0);
-assert.ok(firstRule(caster, "Adds 5 to 90 Lightning damage to Attacks", "synergy").points < 0);
-const bow = resolve(cases[0][1]).profile;
-assert.ok(firstRule(bow, "80% increased Spell Damage", "synergy").points < 0);
-assert.ok(firstRule(bow, "Adds 5 to 90 Lightning damage to Attacks", "synergy").points > 0);
-console.log("  PASS: spell stats count for casters and not for bows");
+const bow = createPobProfile(cases[0][1]);
 
-const unarmed = resolve(character("Monk", "Ice Strike", "", { gear: ["helmet", "gloves", "boots"].map(slot => ({ slot, name: "X" })) }));
-assert.ok(unarmed.archetype.isUnarmed && !unarmed.archetype.isQuarterstaff);
-const poison = resolve(character("Ranger", "Bow Shot", item("Bows", "Shortbow"), { stats: { hitDps: 80, poisonDps: 140 } })).profile;
+const unarmed = createPobProfile(character("Monk", "Ice Strike", "", { gear: ["helmet", "gloves", "boots"].map(slot => ({ slot, name: "X" })) }));
+assert.ok(unarmed.focus.unarmed && !unarmed.focus.quarterstaff);
+const poison = createPobProfile(character("Ranger", "Bow Shot", item("Bows", "Shortbow"), { stats: { hitDps: 80, poisonDps: 140 } }));
 assert.ok(poison.focus.poison && poison.focus.chaos);
 assert.ok(createPobProfile({}).slots.length, "an empty import still gives a usable profile");
 console.log("  PASS: unarmed, poison and incomplete characters");

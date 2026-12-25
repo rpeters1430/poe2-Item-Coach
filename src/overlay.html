@@ -253,72 +253,6 @@
     .verdict-label.bad  { color: var(--bad); }
     .verdict-opinion { font-size: 12px; color: rgba(255,255,255,0.65); margin-top: 3px; line-height: 1.45; }
 
-    /* 5-Dimension evaluation chips */
-    #dimensions-badge-row { display: flex; gap: 6px; flex-wrap: wrap; margin: 4px 0 2px; }
-    .dim-chip {
-      font-size: 11px; padding: 3px 8px; border-radius: 3px;
-      background: rgba(200,162,97,0.06); border: 1px solid var(--poe-border-dim);
-      color: var(--poe-white); white-space: nowrap; font-family: inherit;
-    }
-    .dim-chip.urgent { background: rgba(255,139,139,0.12); border-color: rgba(255,139,139,0.4); color: var(--bad); }
-    .dim-chip.warn   { background: rgba(255,209,102,0.12); border-color: rgba(255,209,102,0.4); color: var(--warn); }
-    .dim-chip.good   { background: rgba(120,212,154,0.12); border-color: rgba(120,212,154,0.4); color: var(--good); }
-
-    /* Score total */
-    #score-total {
-      background: rgba(200,162,97,0.03);
-      border: 1px solid rgba(200,162,97,0.15);
-      border-radius: 4px;
-      padding: 8px 12px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      margin: 4px 0 2px;
-    }
-    .score-total-label { font-size: 11px; color: var(--poe-muted); text-transform: uppercase; letter-spacing: 0.08em; }
-    .score-total-val { font-size: 22px; font-weight: 800; }
-    .score-total-val.positive { color: var(--good); }
-    .score-total-val.negative { color: var(--bad); }
-    .score-total-val.neutral  { color: var(--poe-muted); }
-    .score-vs { font-size: 11px; color: var(--poe-muted); font-style: italic; }
-
-    /* Category bars */
-    #cat-bars { display: flex; flex-direction: column; gap: 5px; }
-    .cat-bar-container {
-      border: 1px solid transparent;
-      border-radius: 4px;
-      padding: 2px 4px;
-      transition: background 0.15s, border-color 0.15s;
-    }
-    .cat-bar-container:hover {
-      background: rgba(255, 255, 255, 0.04);
-      border-color: rgba(255, 255, 255, 0.08);
-    }
-    .cat-bar-row { display: grid; grid-template-columns: 75px 1fr 32px; gap: 8px; align-items: center; }
-    .cat-bar-label { font-size: 11px; color: var(--poe-muted); text-align: right; }
-    .cat-bar-track { height: 8px; border-radius: 4px; background: rgba(255,255,255,0.07); position: relative; overflow: visible; }
-    .cat-bar-fill  { height: 100%; border-radius: 4px; transition: width 0.25s ease; }
-    .cat-bar-fill.positive { background: var(--good); }
-    .cat-bar-fill.negative { background: var(--bad); }
-    .cat-bar-fill.neutral  { background: var(--poe-muted); }
-    .cat-bar-delta { font-size: 11px; text-align: right; font-weight: 700; }
-    .cat-bar-delta.positive { color: var(--good); }
-    .cat-bar-delta.negative { color: var(--bad); }
-    .cat-bar-delta.neutral  { color: var(--poe-muted); }
-    .cat-bar-details {
-      display: none;
-      padding-left: 70px;
-      margin-top: 2px;
-      margin-bottom: 4px;
-      animation: fadeIn 0.15s ease-out;
-    }
-    .cat-bar-container.expanded .cat-bar-details { display: block !important; }
-    
-    @keyframes fadeIn {
-      from { opacity: 0; transform: translateY(-2px); }
-      to { opacity: 1; transform: translateY(0); }
-    }
-
     /* Equipped comparison */
     #equipped-compare {
       background: rgba(255,255,255,0.035);
@@ -389,25 +323,8 @@
     .pca-mod-line { font-size: 12px; color: var(--poe-mod); font-style: italic; margin-bottom: 1px; }
     .pca-note { font-size: 11px; color: rgba(255,255,255,0.55); line-height: 1.35; }
 
-    /* AI coach area */
-    #ai-area {
-      background: rgba(120,100,255,0.06);
-      border: 1px solid rgba(120,100,255,0.2);
-      border-radius: 4px; padding: 9px 11px;
-      display: none;
-    }
-    #ai-area.visible { display: block; }
-    #ai-text { font-size: 12px; line-height: 1.55; color: rgba(255,255,255,0.8); }
-    .ai-summary { font-size: 12px; line-height: 1.5; color: rgba(255,255,255,0.95); margin-bottom: 6px; }
-    .ai-toggle-btn { color: #9c88ff; font-size: 11px; cursor: pointer; text-decoration: underline; display: inline-block; margin-bottom: 6px; user-select: none; }
-    .ai-toggle-btn:hover { color: #bfaaff; }
-    .ai-details { border-top: 1px dashed rgba(120,100,255,0.2); padding-top: 6px; font-size: 11.5px; line-height: 1.45; color: rgba(255,255,255,0.8); }
-    .ai-details.hidden { display: none; }
-    .ai-details-section { margin-top: 6px; }
-    .ai-details-title { font-weight: bold; color: #9c88ff; margin-bottom: 2px; text-transform: uppercase; font-size: 10px; letter-spacing: 0.5px; }
-    .ai-details-list { margin: 0; padding-left: 14px; }
-    .ai-details-list li { margin-bottom: 2px; }
-    #ai-loading { font-size: 12px; color: var(--poe-muted); }
+    #ai-meta { font-size: 10px; color: var(--poe-muted); margin-top: 4px; }
+    .eq-delta-stat.fact { color: var(--poe-white); white-space: normal; }
 
     /* Footer */
     #footer {
@@ -503,7 +420,7 @@
   </div>
 
   <!-- No-build warning -->
-  <div id="no-build-warn">No build imported — using default Frost Crossbow profile. Open Settings to import.</div>
+  <div id="no-build-warn">No build imported, so advice can only be general. Open Settings to import your character or a guide.</div>
 
   <!-- Stage / slot selectors -->
   <div id="selectors">
@@ -513,15 +430,7 @@
     <select id="stage-select"></select>
     <span class="sel-label">Lvl</span>
     <span id="player-level-display">1</span>
-    <button id="level-up-btn" title="Gained a level in-game? Bump your tracked level so scoring, resist targets, and stage advice adapt.">▲ Level Up</button>
-  </div>
-
-  <!-- Urgent Needs Bar -->
-  <div id="urgent-needs" style="display:none; padding: 6px 12px; background: #12100c; border-bottom: 1px solid var(--poe-border-dim); font-size: 11px; color: var(--poe-muted); gap: 12px; align-items: center; justify-content: flex-start; flex-wrap: wrap;">
-    <span style="color: var(--poe-gold); font-weight: bold; text-transform: uppercase; letter-spacing: 0.05em;">Needs:</span>
-    <span id="need-fire"></span>
-    <span id="need-cold"></span>
-    <span id="need-lightning"></span>
+    <button id="level-up-btn" title="Gained a level in-game? Bump your tracked level so the advice fits it.">▲ Level Up</button>
   </div>
 
   <!-- Body layout -->
@@ -593,42 +502,40 @@
         </div>
       </div>
 
-      <!-- 5-Dimension evaluation badges -->
-      <div id="dimensions-badge-row" style="display:none">
-        <span class="dim-chip" id="dim-urgency">Urgency: Serviceable</span>
-        <span class="dim-chip" id="dim-stage-fit">Stage: Good Fit</span>
-        <span class="dim-chip" id="dim-build-fit">Build: Clean</span>
-      </div>
-
-      <!-- Resist Warning Banner -->
-      <div id="resist-warning-banner" style="display:none; margin: 10px 0; padding: 8px 12px; border-radius: 4px; background: rgba(224, 80, 48, 0.15); border: 1px solid var(--poe-fire); color: #ff8b8b; font-size: 11px; line-height: 1.4;">
-      </div>
-
-      <!-- Special PoE2 Mechanics (Soul Cores, Waystones, Tablets, Ultimatums) -->
-      <div class="pca-section" id="special-item-section" style="display:none">
-        <div class="pca-title" id="special-item-title">Special Item Advice</div>
-        <div id="special-item-content" style="font-size: 12px; line-height: 1.45; padding: 8px 10px; background: rgba(200,162,97,0.06); border: 1px solid var(--poe-border-dim); border-radius: 4px; color: var(--poe-white);">
-        </div>
-      </div>
+      <div id="ai-meta"></div>
 
       <div id="same-item-note" style="display:none; font-size:11px; line-height:1.45; color:var(--poe-muted); margin:6px 0;"></div>
 
-      <!-- Score total -->
-      <div id="score-total">
-        <span class="score-total-label">Build fit</span>
-        <span class="score-total-val" id="score-val">—</span>
-        <span class="score-vs" id="score-vs"></span>
+      <div class="pca-section" id="ai-gains-section" style="display:none">
+        <div class="pca-title">What you gain</div>
+        <div class="pca-list" id="ai-gains"></div>
       </div>
 
-      <!-- Category bars -->
-      <div id="cat-bars"></div>
+      <div class="pca-section" id="ai-losses-section" style="display:none">
+        <div class="pca-title">What you give up</div>
+        <div class="pca-list" id="ai-losses"></div>
+      </div>
+
+      <div class="pca-section" id="ai-notes-section" style="display:none">
+        <div class="pca-title">Good to know</div>
+        <div class="pca-list" id="ai-notes"></div>
+      </div>
+
+      <div class="pca-section" id="swap-facts-section" style="display:none">
+        <div class="pca-title">What changes</div>
+        <div class="pca-list" id="swap-facts"></div>
+      </div>
+
+      <div class="pca-section" id="special-item-section" style="display:none">
+        <div class="pca-title">Details</div>
+        <div class="pca-list" id="special-item"></div>
+      </div>
 
       <!-- Equipped comparison -->
       <div id="equipped-compare" style="display:none">
         <div class="eq-title">vs. your equipped</div>
         <div class="eq-name" id="eq-name"></div>
         <div class="eq-delta-row" id="eq-deltas"></div>
-        <div class="eq-confidence" id="eq-confidence" style="font-size: 10px; color: var(--poe-muted); margin-top: 8px; font-style: italic;"></div>
         <div style="display:flex; gap:6px; margin-top:7px;">
           <button id="upgrade-btn" style="margin-top:0; flex:1; display:none;">Upgrade ↑</button>
           <button id="set-equipped-btn" style="margin-top:0; flex:1;">Set as equipped ↑</button>
@@ -647,36 +554,9 @@
         </div>
       </div>
 
-      <!-- Crafting Potential -->
       <div class="pca-section" id="crafting-potential-section" style="display:none">
-        <div class="pca-title">Crafting Bench Potential</div>
-        <div id="crafting-potential-details" style="font-size: 12px; line-height: 1.45; padding: 6px 8px; background: rgba(175,140,84,0.05); border: 1px dashed rgba(175,140,84,0.25); border-radius: 4px; color: var(--poe-white);">
-        </div>
-      </div>
-
-      <!-- Why it won/lost -->
-      <div class="pca-section" id="why-won-lost-section" style="display:none">
-        <div class="pca-title">Why it won/lost</div>
-        <div class="pca-list" id="why-won-lost-list"></div>
-      </div>
-
-      <!-- Pros -->
-      <div class="pca-section">
-        <div class="pca-title">Why it fits</div>
-        <div class="pca-list" id="pros-list"></div>
-      </div>
-
-      <!-- Cons / warnings -->
-      <div class="pca-section">
-        <div class="pca-title">Watch out for</div>
-        <div class="pca-list" id="cons-list"></div>
-      </div>
-
-      <!-- AI area -->
-      <div id="ai-area">
-        <div class="pca-title">AI Coach</div>
-        <div id="ai-loading" style="display:none">Asking AI…</div>
-        <div id="ai-text"></div>
+        <div class="pca-title">Crafting</div>
+        <div class="pca-list" id="crafting-potential"></div>
       </div>
 
     </div>
@@ -686,7 +566,7 @@
   <div id="footer">
     <span id="footer-hint">Ctrl+C on item in-game · Esc to dismiss</span>
     <div id="footer-actions">
-      <button class="foot-btn" id="ai-btn">✦ AI Coach</button>
+      <button class="foot-btn" id="ai-btn">✦ Ask AI</button>
       <button class="foot-btn" id="price-btn">💰 Trade Value</button>
       <button class="foot-btn primary" id="fullcompare-btn">Full Report ↗</button>
     </div>
@@ -699,8 +579,6 @@
 <script src="poe2-mod-data.js"></script>
 <script src="poe2-unique-data.js"></script>
 <script src="parser.js"></script>
-<script src="build-knowledge.js"></script>
-<script src="recommendation-engine.js"></script>
 <script src="poe2-guide-data.js"></script>
 <script src="guide-progress.js"></script>
 <script src="overlay-renderer.js"></script>

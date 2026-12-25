@@ -6,7 +6,18 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 - Connect Claude Code, Antigravity, Codex or any other MCP client to your build: the AI Coach tab shows the command to run. The connection is read-only and works without an API key in the app.
-- A Path of Building or poe.ninja code works without a guide: items are scored for the character's own weapon, skills and level instead of the default Quarterstaff Monk.
+- A Path of Building or poe.ninja code works without a guide: items are judged for the character's own weapon, skills and level instead of the default Quarterstaff Monk.
+
+### Changed
+- **The AI now makes the recommendations.** The fixed point tables, scores and star ratings are gone from the overlay and settings. The app computes facts (weapon DPS, resistances, life and attributes after each swap, requirements, guide differences) and the AI decides from them and your full build data. Claims that are not in your data are hidden.
+- Verdicts need an API key. Without one you still get the facts. By default each new copied item is one request; turn off "Judge every item I copy" to ask only on demand.
+- With two rings or weapons, the AI chooses which one to replace, and "Upgrade" replaces that one.
+- The AI writes the health report: the state of the build, whether each equipped item should stay equipped, and what to do next. The data behind it is in a section you can open. Compare Items uses the same AI verdict.
+- New default models: Gemini 3.8 Flash, GPT-6.1 Terra and Claude Haiku 5.5. Older defaults are replaced automatically.
+
+### Fixed
+- The AI no longer receives cut-off data that could leave out your equipped gear, and it now sees weapon damage.
+- Cut-off AI answers are reported as errors instead of being shown as broken text.
 
 ## 2.2.0
 
